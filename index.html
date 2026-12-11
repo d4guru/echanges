@@ -182,9 +182,19 @@ function renderNoLink(bad){
   document.getElementById("app").innerHTML = `
     <div class="center">
       <h1 style="color:var(--brand)">Échanges de jours</h1>
-      <p>${bad ? "Ce lien n'est plus valable." : "Pour accéder à l'app, ouvre ton <b>lien personnel</b>."}</p>
-      <p class="sub">Demande-le à Lorenzo si tu ne l'as pas.</p>
+      <p>${bad ? "Ce lien n'est plus valable." : "Colle ici ton <b>lien personnel</b> (une seule fois)."}</p>
+      <input type="text" id="linkIn" placeholder="https://d4guru.github.io/echanges/?k=…" autocomplete="off" autocapitalize="off" spellcheck="false" style="margin-top:6px">
+      <div style="margin-top:10px"><button class="btn" id="linkOk">Continuer</button></div>
+      <p class="sub" style="margin-top:16px">Demande ton lien à Lorenzo si tu ne l'as pas.</p>
     </div>`;
+  document.getElementById("linkOk").onclick = () => {
+    const v = document.getElementById("linkIn").value.trim();
+    let k = null;
+    try{ k = new URL(v).searchParams.get("k"); }catch(e){ if(/^[a-f0-9]{40,}$/i.test(v)) k = v; }
+    if(!k){ toast("Ce n'est pas un lien valable", true); return; }
+    store(STORE_KEY, k);
+    location.replace(location.pathname + "?k=" + encodeURIComponent(k));
+  };
 }
 
 // ===== Rendu =====
@@ -590,6 +600,11 @@ function toast(msg, err){
 
 // Rafraîchit quand on revient sur l'app
 document.addEventListener("visibilitychange", () => { if(!document.hidden && S.me) refresh(); });
+
+// Rend l'app installable (Android : « Installer l'application »)
+if("serviceWorker" in navigator && location.protocol === "https:"){
+  navigator.serviceWorker.register("sw.js").catch(() => {});
+}
 
 boot();
 </script>
