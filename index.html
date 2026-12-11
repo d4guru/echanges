@@ -79,7 +79,13 @@
   .cal{overflow:hidden;touch-action:pan-y;user-select:none;-webkit-user-select:none;background:var(--card);border:1px solid var(--line);border-radius:14px}
   .cal-track{display:flex;will-change:transform}
   .cal-panel{flex:0 0 100%;padding:12px 10px 10px}
-  .cal-title{text-align:center;font-weight:700;color:var(--brand);font-size:16px;margin-bottom:8px}
+  .cal-title{display:block;margin:0 auto 8px;background:none;border:0;font:inherit;font-weight:700;color:var(--brand);font-size:16px;padding:4px 10px;border-radius:8px;cursor:pointer}
+  .cal-title:after{content:"";display:inline-block;width:7px;height:7px;margin-left:8px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:translateY(-3px) rotate(45deg)}
+  .mgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:8px}
+  .mbtn{border:1px solid var(--line);background:#fff;border-radius:10px;padding:10px 4px;font:inherit;font-size:14px;cursor:pointer;text-align:center}
+  .mbtn small{display:block;font-size:11px;color:var(--muted);margin-top:2px}
+  .mbtn.on{background:var(--brand2);border-color:var(--brand2);color:#fff}
+  .mbtn.on small{color:#e6f0e9}
   .cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
   .cw{text-align:center;font-size:11px;font-weight:700;color:var(--muted);padding:2px 0 4px}
   .cd{position:relative;aspect-ratio:1/1;border-radius:10px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:15px;cursor:pointer;background:#f7f6f1}
@@ -150,11 +156,16 @@ function pendingForMe(){ return S.board.offers.filter(o => o.employee_id === S.m
 
 // ===== Chargement =====
 async function loadAll(){
-  const from = addDays(S.me.today, -60), to = addDays(S.me.today, 335);
-  const [plan, board] = await Promise.all([ rpc("ech_planning", { p_from:from, p_to:to }), rpc("ech_board", {}) ]);
+  // Deux périodes : les 2 derniers mois, puis jusqu'à 400 jours devant (couvre toute l'année suivante)
+  const t = S.me.today;
+  const [past, plan, board] = await Promise.all([
+    rpc("ech_planning", { p_from:addDays(t, -60), p_to:addDays(t, -1) }),
+    rpc("ech_planning", { p_from:t, p_to:addDays(t, 399) }),
+    rpc("ech_board", {})
+  ]);
   S.employees = {}; plan.employees.forEach(e => S.employees[e.id] = e.name);
   S.shifts = {};
-  plan.shifts.forEach(s => { (S.shifts[s.d] ||= {})[s.e] = { am:s.am, pm:s.pm }; });
+  [...past.shifts, ...plan.shifts].forEach(s => { (S.shifts[s.d] ||= {})[s.e] = { am:s.am, pm:s.pm }; });
   S.board = board;
 }
 
@@ -315,7 +326,7 @@ function calPanel(m, team){
     cells += `<div class="${cls.join(" ")}" data-day="${d}"><span>${n}</span>${half ? `<small>${half === "matin" ? "AM" : "PM"}</small>` : ""}${othersOn.has(d) && d >= S.me.today ? `<b class="dot"></b>` : ""}</div>`;
   }
   return `<div class="cal-panel">
-    <div class="cal-title">${fmtMonth(m)}</div>
+    <button class="cal-title" data-pick>${fmtMonth(m)}</button>
     <div class="cal-grid">${["L","M","M","J","V","S","D"].map(x => `<div class="cw">${x}</div>`).join("")}${cells}</div>
   </div>`;
 }
@@ -365,8 +376,38 @@ function bindCal(key, team){
   cal.addEventListener("pointercancel", end);
   cal.addEventListener("click", e => {
     if(moved){ moved = false; return; }
+    if(e.target.closest("[data-pick]")) return openMonthPicker(key);
     const c = e.target.closest("[data-day]");
     if(c) openDay(c.dataset.day, true);
+  });
+}
+
+// Choix du mois : grille des mois disponibles
+function openMonthPicker(key){
+  const days = Object.keys(S.shifts).sort();
+  if(!days.length) return;
+  let m = days[0].slice(0,8) + "01";
+  const last = days[days.length-1].slice(0,8) + "01";
+  const byYear = {};
+  while(m <= last){
+    const y = m.slice(0,4);
+    const n = Object.keys(S.shifts).filter(d => d.startsWith(m.slice(0,8)) && works(S.me.id, d)).length;
+    (byYear[y] ||= []).push([m, n]);
+    m = addMonths(m, 1);
+  }
+  let h = `<h3>Choisir un mois</h3>`;
+  for(const y in byYear){
+    h += `<label>${y}</label><div class="mgrid">${byYear[y].map(([mm, n]) => {
+      const name = cap(parse(mm).toLocaleDateString("fr-CH", { month:"long" }));
+      return `<button class="mbtn ${mm === S[key] ? "on" : ""}" data-m="${mm}">${name}<small>${n ? n + " jour" + (n > 1 ? "s" : "") : "—"}</small></button>`;
+    }).join("")}</div>`;
+  }
+  h += `<div class="actions" style="justify-content:space-between;margin-top:12px"><button class="btn sec" data-today>Aujourd'hui</button><button class="btn sec" data-x>Fermer</button></div>`;
+  modal(h, (el, close) => {
+    el.querySelector("[data-x]").onclick = close;
+    el.querySelector("[data-today]").onclick = () => { S[key] = S.me.today.slice(0,8) + "01"; close(); render(); };
+    el.querySelectorAll("[data-m]").forEach(b => b.onclick = () => { S[key] = b.dataset.m; close(); render(); });
+    const on = el.querySelector(".mbtn.on"); if(on) on.scrollIntoView({ block:"center" });
   });
 }
 
