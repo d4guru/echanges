@@ -224,6 +224,9 @@ async function boot(){
     S.me = await rpc("ech_me", {});
     S.weekStart = mondayOf(S.me.today);
     S.calMonth = S.me.today.slice(0,8) + "01";
+    // Reprend le dernier onglet et la dernière vue du calendrier
+    S.tab = store("ech_tab") || "mine";
+    S.calView = store("ech_view") === "year" ? "year" : "month";
     S.teamMonth = S.calMonth;
     await loadAll();
     render();
@@ -271,7 +274,7 @@ function render(){
     </header>
     <main>${installBanner()}${views[S.tab]()}</main>
     <nav>${tabs.map(([id,l,ic,n]) => `<button class="${S.tab===id?"on":""}" data-tab="${id}">${ic}${n ? `<span class="badge">${n}</span>` : ""}<span>${l}</span></button>`).join("")}</nav>`;
-  document.querySelectorAll("nav button").forEach(b => b.onclick = () => { S.tab = b.dataset.tab; render(); window.scrollTo(0,0); });
+  document.querySelectorAll("nav button").forEach(b => b.onclick = () => { S.tab = b.dataset.tab; store("ech_tab", S.tab); render(); window.scrollTo(0,0); });
 }
 
 // Icônes simples au trait
@@ -338,7 +341,7 @@ function viewMine(){
   setTimeout(() => {
     bindMine();
     if(S.calView === "year") bindYear(); else bindCal("calMonth", false);
-    document.querySelectorAll("[data-view]").forEach(b => b.onclick = () => { S.calView = b.dataset.view; render(); });
+    document.querySelectorAll("[data-view]").forEach(b => b.onclick = () => { S.calView = b.dataset.view; store("ech_view", S.calView); render(); });
   });
   return h;
 }
@@ -433,7 +436,7 @@ function yearHtml(){
 }
 function bindYear(){
   document.querySelectorAll("[data-year]").forEach(b => b.onclick = () => { S.calYear = +b.dataset.year; render(); });
-  document.querySelectorAll("[data-month]").forEach(b => b.onclick = () => { S.calMonth = b.dataset.month; S.calView = "month"; render(); });
+  document.querySelectorAll("[data-month]").forEach(b => b.onclick = () => { S.calMonth = b.dataset.month; S.calView = "month"; store("ech_view", "month"); render(); });
 }
 
 // ===== Calendrier =====
