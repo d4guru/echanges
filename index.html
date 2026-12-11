@@ -93,6 +93,10 @@
   .lg{display:inline-block;width:12px;height:12px;border-radius:4px}
   .lg.work{background:var(--brand2)} .lg.mine{background:var(--accent)}
   .lg.dot{width:8px;height:8px;border-radius:50%;background:var(--accent)}
+  .lg.me{box-shadow:0 0 0 2px var(--brand2) inset;background:#fff}
+  .cd.meday{box-shadow:0 0 0 2px var(--brand2) inset}
+  .cd.meday.today{box-shadow:0 0 0 2px var(--brand2) inset, 0 0 0 4px var(--ink) inset}
+  .cd.closed{background:none;color:var(--muted)}
 </style>
 </head>
 <body>
@@ -170,6 +174,7 @@ async function boot(){
     S.me = await rpc("ech_me", {});
     S.weekStart = mondayOf(S.me.today);
     S.calMonth = S.me.today.slice(0,8) + "01";
+    S.teamMonth = S.calMonth;
     await loadAll();
     render();
   }catch(e){
@@ -218,7 +223,9 @@ function render(){
 }
 
 function othersOffers(){ return S.board.offers.filter(o => o.employee_id !== S.me.id); }
-const acceptLabel = a => a === "cession" ? "Cession" : a === "echange" ? "Échange" : "Cession ou échange";
+// Les nouvelles annonces n'ont plus de type ; seules d'anciennes annonces peuvent en avoir un.
+const acceptLabel = a => a === "cession" ? "Sans contrepartie" : a === "echange" ? "Contre un jour seulement" : "";
+const acc = a => acceptLabel(a) ? " · " + acceptLabel(a) : "";
 
 // --- Mes jours ---
 function viewMine(){
@@ -231,7 +238,7 @@ function viewMine(){
     h += `<h2>Mes annonces en cours</h2>`;
     h += mine.map(o => `
       <div class="card">
-        <div class="row"><div><div class="date">${cap(fmtLong(o.day))}</div><div class="sub">${acceptLabel(o.accept)}</div></div>
+        <div class="row"><div><div class="date">${cap(fmtLong(o.day))}</div><div class="sub">En bourse${acc(o.accept)}</div></div>
           <button class="btn danger small" data-cancel-offer="${o.id}">Retirer</button></div>
         ${o.note ? `<div class="note">« ${esc(o.note)} »</div>` : ""}
         ${o.proposals.length ? o.proposals.map(p => `
@@ -253,22 +260,25 @@ function viewMine(){
   }
 
   h += `<h2>Mon calendrier</h2>`;
-  h += `<div class="cal" id="cal"><div class="cal-track" id="calTrack">
-      ${calPanel(addMonths(S.calMonth, -1))}${calPanel(S.calMonth)}${calPanel(addMonths(S.calMonth, 1))}
-    </div></div>
+  h += calHtml("calMonth", false) + `
     <div class="cal-legend">
       <span><i class="lg work"></i>Je travaille</span>
       <span><i class="lg mine"></i>Mis en bourse</span>
       <span><i class="lg dot"></i>Proposé par un collègue</span>
     </div>
     <p class="hint" style="text-align:center">Glisse pour changer de mois · touche un jour</p>`;
-  setTimeout(() => { bindMine(); bindCal(); });
+  setTimeout(() => { bindMine(); bindCal("calMonth", false); });
   return h;
 }
 
 // ===== Calendrier =====
 const addMonths = (m, n) => { const d = parse(m); d.setMonth(d.getMonth()+n, 1); return iso(d); };
-function calPanel(m){
+function calHtml(key, team){
+  return `<div class="cal" id="cal"><div class="cal-track" id="calTrack">
+      ${calPanel(addMonths(S[key], -1), team)}${calPanel(S[key], team)}${calPanel(addMonths(S[key], 1), team)}
+    </div></div>`;
+}
+function calPanel(m, team){
   const first = parse(m);
   const lead = (first.getDay()+6)%7;
   const nDays = new Date(first.getFullYear(), first.getMonth()+1, 0).getDate();
@@ -280,6 +290,14 @@ function calPanel(m){
     const cls = ["cd"];
     if(d < S.me.today) cls.push("past");
     if(d === S.me.today) cls.push("today");
+    if(team){
+      const cnt = Object.keys(S.shifts[d] || {}).length;
+      const anyOffer = S.board.offers.some(o => o.day === d);
+      if(works(S.me.id, d)) cls.push("meday");
+      if(!cnt) cls.push("closed");
+      cells += `<div class="${cls.join(" ")}" data-day="${d}"><span>${n}</span>${cnt ? `<small>${cnt} pers.</small>` : ""}${anyOffer && d >= S.me.today ? `<b class="dot"></b>` : ""}</div>`;
+      continue;
+    }
     if(works(S.me.id, d)) cls.push(myOfferOn(d) ? "mine" : "work");
     const half = works(S.me.id, d) ? halfLabel(S.me.id, d) : "";
     cells += `<div class="${cls.join(" ")}" data-day="${d}"><span>${n}</span>${half ? `<small>${half === "matin" ? "AM" : "PM"}</small>` : ""}${othersOn.has(d) && d >= S.me.today ? `<b class="dot"></b>` : ""}</div>`;
@@ -290,7 +308,7 @@ function calPanel(m){
   </div>`;
 }
 
-function bindCal(){
+function bindCal(key, team){
   const cal = document.getElementById("cal"), track = document.getElementById("calTrack");
   if(!cal) return;
   let x0 = null, y0 = 0, dx = 0, mode = null, busy = false, moved = false;
@@ -327,7 +345,7 @@ function bindCal(){
     setX(dir === 1 ? -w : w, true);
     track.addEventListener("transitionend", function done(){
       track.removeEventListener("transitionend", done);
-      S.calMonth = addMonths(S.calMonth, dir);
+      S[key] = addMonths(S[key], dir);
       const y = window.scrollY; render(); window.scrollTo(0, y);
     });
   };
@@ -336,7 +354,7 @@ function bindCal(){
   cal.addEventListener("click", e => {
     if(moved){ moved = false; return; }
     const c = e.target.closest("[data-day]");
-    if(c) openDay(c.dataset.day);
+    if(c) openDay(c.dataset.day, team);
   });
 }
 
@@ -347,15 +365,16 @@ function whoWorks(d){
     return `<span class="chip ${id === S.me.id ? "me" : ""}">${esc(S.employees[id])}${half ? `<span class="half">${half === "matin" ? "AM" : "PM"}</span>` : ""}</span>`; }).join("")}</div>`;
 }
 
-function openDay(d){
+function openDay(d, sheet){
   const past = d < S.me.today;
   const mine = myOfferOn(d);
   const others = othersOffers().filter(o => o.day === d);
   // Mon jour de travail, pas encore en bourse : on propose directement
-  if(!past && works(S.me.id, d) && !mine) return openOfferModal(d);
+  if(!sheet && !past && works(S.me.id, d) && !mine) return openOfferModal(d);
   let h = `<h3>${cap(fmtLong(d))}</h3>`;
+  if(!past && works(S.me.id, d) && !mine) h += `<div class="actions"><button class="btn small" data-offer="${d}">Je cherche quelqu'un pour ce jour</button></div>`;
   if(mine){
-    h += `<p class="sub">Tu as mis ce jour en bourse · ${acceptLabel(mine.accept)}</p>`;
+    h += `<p class="sub">Tu as mis ce jour en bourse${acc(mine.accept)}</p>`;
     h += mine.proposals.length ? mine.proposals.map(p => `
       <div class="prop">
         <div><b>${esc(p.name)}</b> ${p.give_day ? `te propose son <b>${fmtShort(p.give_day)}</b> en échange` : `prend ton jour <b>sans contrepartie</b>`}</div>
@@ -370,12 +389,9 @@ function openDay(d){
     let a = "";
     if(myProp) a = `<span class="tag">Proposition envoyée</span>`;
     else if(iWork) a = `<span class="sub">Tu travailles déjà ce jour-là.</span>`;
-    else {
-      if(o.accept !== "echange") a += `<button class="btn small" data-take="${o.id}">Je le prends</button>`;
-      if(o.accept !== "cession" && swapCandidates(o).length) a += `<button class="btn sec small" data-swap="${o.id}">Échanger contre un de mes jours</button>`;
-      if(!a) a = `<span class="sub">Aucun de tes jours ne peut être échangé.</span>`;
-    }
-    h += `<div class="prop"><div><b>${esc(o.name)}</b> propose ce jour · ${acceptLabel(o.accept)}</div>
+    else if(takeChoices(o).length) a = `<button class="btn small" data-take="${o.id}">Je prends ce jour</button>`;
+    else a = `<span class="sub">Aucun de tes jours ne peut être échangé.</span>`;
+    h += `<div class="prop"><div><b>${esc(o.name)}</b> cherche quelqu'un pour ce jour${acc(o.accept)}</div>
       ${o.note ? `<div class="note">« ${esc(o.note)} »</div>` : ""}<div class="actions">${a}</div></div>`;
   });
   h += `<label>Qui travaille</label>${whoWorks(d)}
@@ -385,8 +401,8 @@ function openDay(d){
     el.querySelectorAll("[data-refuse]").forEach(b => b.onclick = () => { close(); act(b, () => rpc("ech_respond", { p_prop:+b.dataset.refuse, p_accept:false }), "Proposition refusée"); });
     el.querySelectorAll("[data-accept]").forEach(b => b.onclick = () => { close(); confirmBox("Confirmer l'échange ?", "Le planning sera modifié tout de suite.", () => act(b, () => rpc("ech_respond", { p_prop:+b.dataset.accept, p_accept:true }), "Échange confirmé ✔")); });
     el.querySelectorAll("[data-cancel-offer]").forEach(b => b.onclick = () => { close(); act(b, () => rpc("ech_cancel_offer", { p_offer:+b.dataset.cancelOffer }), "Annonce retirée"); });
-    el.querySelectorAll("[data-take]").forEach(b => b.onclick = () => { close(); openProposeModal(S.board.offers.find(x => x.id === +b.dataset.take), false); });
-    el.querySelectorAll("[data-swap]").forEach(b => b.onclick = () => { close(); openProposeModal(S.board.offers.find(x => x.id === +b.dataset.swap), true); });
+    el.querySelectorAll("[data-take]").forEach(b => b.onclick = () => { close(); openTakeModal(S.board.offers.find(x => x.id === +b.dataset.take)); });
+    el.querySelectorAll("[data-offer]").forEach(b => b.onclick = () => { close(); openOfferModal(b.dataset.offer); });
   });
 }
 
@@ -402,68 +418,43 @@ function bindMine(){
 // --- Bourse ---
 function viewBoard(){
   const offers = othersOffers();
-  let h = `<p class="hint">Les jours que tes collègues veulent céder ou échanger.</p>`;
+  let h = `<p class="hint">Les jours pour lesquels tes collègues cherchent quelqu'un.</p>`;
   if(!offers.length) return h + `<div class="empty">Aucune annonce pour le moment.</div>`;
   h += offers.map(o => {
     const iWork = works(S.me.id, o.day);
     const myProp = o.proposals.find(p => p.employee_id === S.me.id);
-    const canTake = !iWork && o.accept !== "echange";
-    const canSwap = !iWork && o.accept !== "cession" && swapCandidates(o).length > 0;
     let act = "";
     if(myProp) act = `<span class="tag">Proposition envoyée</span>`;
     else if(iWork) act = `<span class="sub">Tu travailles déjà ce jour-là.</span>`;
-    else {
-      if(canTake) act += `<button class="btn small" data-take="${o.id}">Je le prends</button>`;
-      if(canSwap) act += `<button class="btn sec small" data-swap="${o.id}">Échanger contre un de mes jours</button>`;
-      if(!canTake && !canSwap) act = `<span class="sub">Aucun de tes jours ne peut être échangé.</span>`;
-    }
+    else if(takeChoices(o).length) act = `<button class="btn small" data-take="${o.id}">Je prends ce jour</button>`;
+    else act = `<span class="sub">Aucun de tes jours ne peut être échangé.</span>`;
     return `<div class="card">
-      <div class="row"><div><div class="date">${cap(fmtLong(o.day))}</div><div class="sub">${esc(o.name)} · ${acceptLabel(o.accept)}</div></div>
+      <div class="row"><div><div class="date">${cap(fmtLong(o.day))}</div><div class="sub">${esc(o.name)}${acc(o.accept)}</div></div>
         ${o.proposals.length ? `<span class="tag grey">${o.proposals.length} prop.</span>` : ""}</div>
       ${o.note ? `<div class="note">« ${esc(o.note)} »</div>` : ""}
       <div class="actions">${act}</div></div>`;
   }).join("");
   setTimeout(() => {
-    document.querySelectorAll("[data-take]").forEach(b => b.onclick = () => {
-      const o = S.board.offers.find(x => x.id === +b.dataset.take);
-      openProposeModal(o, false);
-    });
-    document.querySelectorAll("[data-swap]").forEach(b => b.onclick = () => {
-      const o = S.board.offers.find(x => x.id === +b.dataset.swap);
-      openProposeModal(o, true);
-    });
+    document.querySelectorAll("[data-take]").forEach(b => b.onclick = () => openTakeModal(S.board.offers.find(x => x.id === +b.dataset.take)));
   });
   return h;
 }
 function swapCandidates(o){ return myDays(S.me.today).filter(d => d !== o.day && !works(o.employee_id, d)); }
+// Choix possibles pour reprendre un jour : un de mes jours, ou « aucun » en dernier
+function takeChoices(o){
+  const c = o.accept === "cession" ? [] : swapCandidates(o);
+  return o.accept === "echange" ? c : [...c, null];
+}
 
 // --- Équipe ---
 function viewTeam(){
-  const ws = S.weekStart;
-  const end = addDays(ws, 6);
-  const offerDays = new Set(S.board.offers.map(o => o.day + ":" + o.employee_id));
-  let h = `<div class="weeknav">
-    <button class="btn sec small" id="wprev">‹ Préc.</button>
-    <div style="text-align:center"><b>${fmtShort(ws)} – ${fmtShort(end)}</b><br><a href="#" id="wtoday" class="sub">Aujourd'hui</a></div>
-    <button class="btn sec small" id="wnext">Suiv. ›</button></div>`;
-  for(let i=0;i<7;i++){
-    const d = addDays(ws, i);
-    const ids = Object.keys(S.shifts[d] || {}).map(Number).sort((a,b) => S.employees[a].localeCompare(S.employees[b]));
-    const past = d < S.me.today;
-    h += `<div class="day ${ids.length ? "" : "closed"} ${d === S.me.today ? "today" : ""}">
-      <div class="row"><span class="date">${cap(fmtLong(d))}</span><span class="sub">${ids.length ? ids.length + " pers." : (past ? "" : "Fermé / personne")}</span></div>
-      ${ids.length ? `<div class="chips">${ids.map(id => {
-        const half = halfLabel(id, d);
-        return `<span class="chip ${id === S.me.id ? "me" : ""} ${offerDays.has(d + ":" + id) ? "offer" : ""}">${esc(S.employees[id])}${half ? `<span class="half">${half === "matin" ? "AM" : "PM"}</span>` : ""}</span>`;
-      }).join("")}</div>` : ""}
-    </div>`;
-  }
-  h += `<p class="hint">Bordure pointillée orange : jour proposé dans la bourse.</p>`;
-  setTimeout(() => {
-    document.getElementById("wprev").onclick = () => { S.weekStart = addDays(S.weekStart, -7); render(); };
-    document.getElementById("wnext").onclick = () => { S.weekStart = addDays(S.weekStart, 7); render(); };
-    document.getElementById("wtoday").onclick = e => { e.preventDefault(); S.weekStart = mondayOf(S.me.today); render(); };
-  });
+  const h = calHtml("teamMonth", true) + `
+    <div class="cal-legend">
+      <span><i class="lg me"></i>Je travaille</span>
+      <span><i class="lg dot"></i>Jour en bourse</span>
+    </div>
+    <p class="hint" style="text-align:center">Glisse pour changer de mois · touche un jour pour voir qui travaille</p>`;
+  setTimeout(() => bindCal("teamMonth", true));
   return h;
 }
 
@@ -538,44 +529,37 @@ function radios(name, list, val){
 function bindRadios(el){ el.querySelectorAll(".opt input").forEach(i => i.onchange = () => { el.querySelectorAll(".opt").forEach(o => o.classList.toggle("on", o.querySelector("input").checked)); }); }
 
 function openOfferModal(day){
-  modal(`<h3>Proposer mon ${fmtLong(day)}</h3>
-    <label>Ce que tu acceptes</label>
-    ${radios("acc", [
-      ["les_deux","Cession ou échange","Quelqu'un prend ton jour, avec ou sans t'en rendre un"],
-      ["cession","Cession seulement","Tu donnes ce jour, sans rien en retour"],
-      ["echange","Échange seulement","Tu veux un de ses jours en retour"]
-    ], "les_deux")}
+  modal(`<h3>Je cherche quelqu'un pour mon ${fmtLong(day)}</h3>
+    <p class="sub">Tes collègues pourront le prendre en te donnant un de leurs jours.</p>
     <label>Message (optionnel)</label>
     <textarea rows="2" maxlength="300" placeholder="Ex. : rendez-vous médical, je préférerais un samedi…"></textarea>
-    <div class="actions" style="justify-content:flex-end"><button class="btn sec" data-x>Annuler</button><button class="btn" data-ok>Publier</button></div>`,
+    <div class="actions" style="justify-content:flex-end"><button class="btn sec" data-x>Annuler</button><button class="btn" data-ok>Mettre en bourse</button></div>`,
     (el, close) => {
-      bindRadios(el);
       el.querySelector("[data-x]").onclick = close;
       el.querySelector("[data-ok]").onclick = async ev => {
-        const accept = el.querySelector("input[name=acc]:checked").value;
-        const note = el.querySelector("textarea").value;
         ev.target.disabled = true;
-        try{ await rpc("ech_create_offer", { p_day:day, p_accept:accept, p_note:note }); close(); refresh("Annonce publiée dans la bourse"); }
+        try{ await rpc("ech_create_offer", { p_day:day, p_accept:"les_deux", p_note:el.querySelector("textarea").value }); close(); refresh("Jour mis en bourse"); }
         catch(e){ ev.target.disabled = false; toast(e.message, true); }
       };
     });
 }
 
-function openProposeModal(o, swap){
-  const cands = swap ? swapCandidates(o) : [];
-  modal(`<h3>${swap ? "Échanger" : "Prendre"} le ${fmtLong(o.day)}</h3>
+function openTakeModal(o){
+  const choices = takeChoices(o);
+  modal(`<h3>Prendre le ${fmtLong(o.day)}</h3>
     <p class="sub">Annonce de ${esc(o.name)}</p>
-    ${swap ? `<label>Ton jour que tu lui donnes</label>
-      <select>${cands.map(d => `<option value="${d}">${cap(fmtLong(d))}${halfLabel(S.me.id,d) ? " (" + halfLabel(S.me.id,d) + ")" : ""}</option>`).join("")}</select>
-      <p class="sub" style="margin-top:6px">Seuls les jours où ${esc(o.name)} ne travaille pas sont proposés.</p>`
-      : `<p>Tu travailleras ce jour à la place de ${esc(o.name)}, sans lui rendre de jour.</p>`}
+    <label>Quel jour lui donnes-tu en échange ?</label>
+    <select>${choices.map(d => d
+      ? `<option value="${d}">${cap(fmtLong(d))}${halfLabel(S.me.id,d) ? " (" + halfLabel(S.me.id,d) + ")" : ""}</option>`
+      : `<option value="">Aucun, je te le donne</option>`).join("")}</select>
+    <p class="sub" style="margin-top:6px">Seuls tes jours où ${esc(o.name)} ne travaille pas sont proposés.</p>
     <label>Message (optionnel)</label>
     <textarea rows="2" maxlength="300"></textarea>
     <div class="actions" style="justify-content:flex-end"><button class="btn sec" data-x>Annuler</button><button class="btn" data-ok>Envoyer</button></div>`,
     (el, close) => {
       el.querySelector("[data-x]").onclick = close;
       el.querySelector("[data-ok]").onclick = async ev => {
-        const give = swap ? el.querySelector("select").value : null;
+        const give = el.querySelector("select").value || null;
         ev.target.disabled = true;
         try{ await rpc("ech_propose", { p_offer:o.id, p_give_day:give, p_note:el.querySelector("textarea").value }); close(); refresh(`Proposition envoyée à ${o.name}`); }
         catch(e){ ev.target.disabled = false; toast(e.message, true); }
