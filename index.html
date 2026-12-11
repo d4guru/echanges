@@ -77,7 +77,7 @@
   .hint{font-size:13px;color:var(--muted);margin:0 4px 10px}
   /* Calendrier */
   .cal{overflow:hidden;touch-action:pan-y;user-select:none;-webkit-user-select:none;background:var(--card);border:1px solid var(--line);border-radius:14px}
-  .cal-track{display:flex;will-change:transform}
+  .cal-track{display:flex;will-change:transform;backface-visibility:hidden}
   .cal-panel{flex:0 0 100%;padding:12px 10px 10px}
   .cal-title{display:block;margin:0 auto 8px;background:none;border:0;font:inherit;font-weight:700;color:var(--brand);font-size:16px;padding:4px 10px;border-radius:8px;cursor:pointer}
   .cal-title:after{content:"";display:inline-block;width:7px;height:7px;margin-left:8px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:translateY(-3px) rotate(45deg)}
@@ -325,6 +325,7 @@ function calPanel(m, team){
     const half = works(S.me.id, d) ? halfLabel(S.me.id, d) : "";
     cells += `<div class="${cls.join(" ")}" data-day="${d}"><span>${n}</span>${half ? `<small>${half === "matin" ? "AM" : "PM"}</small>` : ""}${othersOn.has(d) && d >= S.me.today ? `<b class="dot"></b>` : ""}</div>`;
   }
+  for(let i=lead+nDays;i<42;i++) cells += `<div class="cd empty"></div>`;
   return `<div class="cal-panel">
     <button class="cal-title" data-pick>${fmtMonth(m)}</button>
     <div class="cal-grid">${["L","M","M","J","V","S","D"].map(x => `<div class="cw">${x}</div>`).join("")}${cells}</div>
@@ -334,46 +335,66 @@ function calPanel(m, team){
 function bindCal(key, team){
   const cal = document.getElementById("cal"), track = document.getElementById("calTrack");
   if(!cal) return;
-  let x0 = null, y0 = 0, dx = 0, mode = null, busy = false, moved = false;
+  let x0 = null, y0 = 0, t0 = 0, dx = 0, mode = null, busy = false, moved = false;
   const W = () => cal.clientWidth;
   const setX = (px, anim) => {
-    track.style.transition = anim ? "transform .28s cubic-bezier(.2,.8,.2,1)" : "none";
-    track.style.transform = `translateX(${px - W()}px)`;
+    track.style.transition = anim ? "transform .3s cubic-bezier(.22,.8,.24,1)" : "none";
+    track.style.transform = `translate3d(${px - W()}px,0,0)`;
+  };
+  // Après un glissement : on remplace seulement les mois, sans redessiner la page
+  const rebuild = () => {
+    track.innerHTML = calPanel(addMonths(S[key], -1), team) + calPanel(S[key], team) + calPanel(addMonths(S[key], 1), team);
+    setX(0, false);
+    void track.offsetWidth;
   };
   setX(0, false);
-  cal.addEventListener("pointerdown", e => {
-    if(busy) return;
-    x0 = e.clientX; y0 = e.clientY; dx = 0; mode = null; moved = false;
-  });
-  cal.addEventListener("pointermove", e => {
+
+  const start = (x, y) => { if(busy) return; x0 = x; y0 = y; t0 = Date.now(); dx = 0; mode = null; moved = false; };
+  const move = (x, y, ev) => {
     if(x0 === null || busy) return;
-    const ddx = e.clientX - x0, ddy = e.clientY - y0;
+    const ddx = x - x0, ddy = y - y0;
     if(!mode){
-      if(Math.abs(ddx) < 6 && Math.abs(ddy) < 6) return;
-      mode = Math.abs(ddx) > Math.abs(ddy) ? "h" : "v";
-      if(mode === "h"){ try{ cal.setPointerCapture(e.pointerId); }catch(_){} }
+      if(Math.abs(ddx) < 8 && Math.abs(ddy) < 8) return;
+      mode = Math.abs(ddx) > Math.abs(ddy) * 1.2 ? "h" : "v";
     }
     if(mode !== "h") return;
+    if(ev && ev.cancelable) ev.preventDefault();
     moved = true; dx = ddx; setX(dx, false);
-  });
+  };
   const end = () => {
     if(x0 === null) return;
     x0 = null;
     if(mode !== "h"){ mode = null; return; }
     mode = null;
-    const w = W();
-    const dir = dx < -w*0.2 ? 1 : dx > w*0.2 ? -1 : 0;
+    const w = W(), speed = Math.abs(dx) / Math.max(1, Date.now() - t0);
+    const far = Math.abs(dx) > w * 0.25 || (speed > 0.4 && Math.abs(dx) > 30);
+    const dir = !far ? 0 : dx < 0 ? 1 : -1;
     if(!dir){ setX(0, true); return; }
     busy = true;
     setX(dir === 1 ? -w : w, true);
-    track.addEventListener("transitionend", function done(){
-      track.removeEventListener("transitionend", done);
+    let finished = false;
+    const finish = () => {
+      if(finished) return; finished = true;
+      track.removeEventListener("transitionend", finish);
       S[key] = addMonths(S[key], dir);
-      const y = window.scrollY; render(); window.scrollTo(0, y);
-    });
+      rebuild();
+      busy = false;
+    };
+    track.addEventListener("transitionend", finish);
+    setTimeout(finish, 400); // sécurité si l'animation ne signale pas sa fin
   };
-  cal.addEventListener("pointerup", end);
-  cal.addEventListener("pointercancel", end);
+
+  if("ontouchstart" in window){
+    cal.addEventListener("touchstart", e => { const t = e.touches[0]; start(t.clientX, t.clientY); }, { passive:true });
+    cal.addEventListener("touchmove", e => { const t = e.touches[0]; move(t.clientX, t.clientY, e); }, { passive:false });
+    cal.addEventListener("touchend", end);
+    cal.addEventListener("touchcancel", end);
+  } else {
+    cal.addEventListener("mousedown", e => start(e.clientX, e.clientY));
+    cal.addEventListener("mousemove", e => move(e.clientX, e.clientY));
+    cal.addEventListener("mouseup", end);
+    cal.addEventListener("mouseleave", end);
+  }
   cal.addEventListener("click", e => {
     if(moved){ moved = false; return; }
     if(e.target.closest("[data-pick]")) return openMonthPicker(key);
