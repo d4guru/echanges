@@ -120,7 +120,9 @@
   .ydays i.mine{background:var(--accent);color:#fff;font-weight:600}
   .ydays i.past{opacity:.35}
   .ydays i.today{box-shadow:0 0 0 1.5px var(--ink) inset}
-  .ydays i.plan{box-shadow:0 0 0 2px #f2b300 inset}
+  .ydays i.plan.semaine{box-shadow:0 0 0 2px #f2b300 inset}
+  .ydays i.plan.weekend{box-shadow:0 0 0 1.5px #f2b300 inset;outline:1px dashed #f2b300;outline-offset:-3px}
+  .pi{color:#d99a00}
   .plan{cursor:pointer}
   .plan .big{font-size:22px;font-weight:800;color:var(--brand2);line-height:1}
   .cd .dot{position:absolute;top:5px;right:5px;width:7px;height:7px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 1.5px #fff}
@@ -326,7 +328,8 @@ function viewMine(){
       <span><i class="lg vac"></i>Vacances</span>
       <span><i class="lg tele"></i>Télétravail</span>
       <span><i class="lg dot"></i>Proposé par un collègue</span>
-      <span><b class="star-lg">★</b>Bon plan</span>
+      <span><b class="star-lg">★</b>Semaine libre</span>
+      <span><b class="star-lg">☆</b>Week-end prolongé</span>
     </div>
     <p class="hint" style="text-align:center">${S.calView === "year" ? "Touche un mois pour l'ouvrir" : "Glisse pour changer de mois · touche un jour"}</p>`;
   setTimeout(() => {
@@ -338,24 +341,47 @@ function viewMine(){
 }
 
 // ===== Bons plans : un jour repris = au moins 5 jours libres d'affilée =====
-const PLAN_MIN = 5;
+// Deux types :
+//  « semaine » : mon seul jour de travail de la semaine (lundi → samedi) → semaine entière libre
+//  « weekend » : le jour repris donne au moins 4 jours libres d'affilée, samedi et dimanche compris
+// Exclus : les samedis, et les jours qui touchent des vacances (avant / après).
+const WE_MIN = 4;
 function goodPlans(){
   const keys = Object.keys(S.shifts).sort();
   if(!keys.length) return {};
   // Seulement la période couverte par le planning (au-delà, on ne sait pas si on travaille)
   const lo = [addDays(S.me.today, -60), keys[0]].sort()[1];
   const hi = [addDays(S.me.today, 399), keys[keys.length-1]].sort()[0];
-  const off = d => !works(S.me.id, d) && markOf(S.me.id, d) !== "tele";
+  const isWork = d => works(S.me.id, d) || markOf(S.me.id, d) === "tele";
+  const isVac = d => markOf(S.me.id, d) === "vac";
+  const off = d => !isWork(d) && !isVac(d);
+  const dow = d => parse(d).getDay(); // 0 = dimanche, 6 = samedi
   const plans = {};
   for(const d of myDays(S.me.today)){
+    if(dow(d) === 6 || dow(d) === 0) continue;                       // pas les samedis
+    // Série de jours libres autour du jour, s'il était repris
     let a = d, b = d;
     while(true){ const p = addDays(a, -1); if(p < lo || !off(p)) break; a = p; }
     while(true){ const n = addDays(b, 1); if(n > hi || !off(n)) break; b = n; }
+    // Collé à des vacances (juste avant ou juste après la série) : exclu
+    if(isVac(addDays(a, -1)) || isVac(addDays(b, 1))) continue;
     const len = Math.round((parse(b) - parse(a)) / 864e5) + 1;
-    if(len >= PLAN_MIN) plans[d] = { len, from:a, to:b };
+    // Semaine libre : aucun autre jour de travail du lundi au samedi
+    const mon = mondayOf(d), sat = addDays(mon, 5);
+    if(mon >= lo && sat <= hi){
+      let others = 0, vac = 0;
+      for(let i = 0; i < 6; i++){ const x = addDays(mon, i); if(x !== d && isWork(x)) others++; if(isVac(x)) vac++; }
+      if(!others && !vac){ plans[d] = { type:"semaine", len, from:a, to:b }; continue; }
+    }
+    // Week-end prolongé : la série contient un samedi et le dimanche suivant, et dure au moins 4 jours
+    let we = false;
+    for(let x = a; x <= b; x = addDays(x, 1)) if(dow(x) === 6 && addDays(x, 1) <= b){ we = true; break; }
+    if(we && len >= WE_MIN) plans[d] = { type:"weekend", len, from:a, to:b };
   }
   return plans;
 }
+const planIcon = p => p.type === "semaine" ? "★" : "☆";
+const planLabel = p => p.type === "semaine" ? "Semaine libre" : "Week-end prolongé";
 // Onglet « Bons plans » : la liste complète
 function viewPlans(){
   const h = plansHtml(true);
@@ -364,13 +390,14 @@ function viewPlans(){
 }
 function plansHtml(all){
   const plans = goodPlans();
-  const list = Object.entries(plans).sort((x, y) => y[1].len - x[1].len || x[0].localeCompare(y[0]));
-  let h = `<h2>★ Bons plans</h2><p class="hint">Tes jours qui, s'ils sont repris, te donnent au moins ${PLAN_MIN} jours libres d'affilée.</p>`;
+  const rank = p => p.type === "semaine" ? 0 : 1;
+  const list = Object.entries(plans).sort((x, y) => rank(x[1]) - rank(y[1]) || x[0].localeCompare(y[0]));
+  let h = `<h2>Bons plans</h2><p class="hint"><b>★ Semaine libre</b> : ton seul jour de travail de la semaine.<br><b>☆ Week-end prolongé</b> : au moins ${WE_MIN} jours libres avec le week-end.<br>Sans les samedis ni les jours collés à tes vacances.</p>`;
   if(!list.length) return h + `<div class="empty">Aucun bon plan pour le moment.</div>`;
   const shown = all || S.plansAll ? list : list.slice(0, 8);
   h += shown.map(([d, p]) => `<div class="card plan" data-plan="${d}"><div class="row">
-      <div><div class="date">★ ${cap(fmtLong(d))}</div>
-        <div class="sub">du ${fmtShort(p.from)} au ${fmtShort(p.to)}</div></div>
+      <div><div class="date"><span class="pi ${p.type}">${planIcon(p)}</span> ${cap(fmtLong(d))}</div>
+        <div class="sub">${planLabel(p)} · du ${fmtShort(p.from)} au ${fmtShort(p.to)}</div></div>
       <div style="text-align:right"><div class="big">${p.len}</div><div class="sub">jours libres</div>
       ${myOfferOn(d) ? `<span class="tag orange">En bourse</span>` : ""}</div></div></div>`).join("");
   if(list.length > shown.length) h += `<div style="text-align:center"><button class="btn sec small" id="morePlans">Voir les ${list.length} bons plans</button></div>`;
@@ -394,7 +421,7 @@ function yearHtml(){
       else if(markOf(S.me.id, d)) cls.push(markOf(S.me.id, d));
       if(d < S.me.today) cls.push("past");
       if(d === S.me.today) cls.push("today");
-      if(plans[d]) cls.push("plan");
+      if(plans[d]) cls.push("plan", plans[d].type);
       cells += `<i class="${cls.join(" ")}">${n}</i>`;
     }
     h += `<div class="ymonth" data-month="${mm}"><div class="ytitle">${cap(first.toLocaleDateString("fr-CH",{ month:"long" }))}</div><div class="ydays">${cells}</div></div>`;
@@ -437,7 +464,7 @@ function calPanel(m, team){
     if(works(S.me.id, d)) cls.push(myOfferOn(d) ? "mine" : "work");
     else if(markOf(S.me.id, d)) cls.push(markOf(S.me.id, d));
     const half = works(S.me.id, d) ? halfLabel(S.me.id, d) : "";
-    cells += `<div class="${cls.join(" ")}" data-day="${d}">${plans[d] ? `<b class="star">★</b>` : ""}<span>${n}</span>${half ? `<small>${half === "matin" ? "AM" : "PM"}</small>` : ""}${othersOn.has(d) && d >= S.me.today ? `<b class="dot"></b>` : ""}</div>`;
+    cells += `<div class="${cls.join(" ")}" data-day="${d}">${plans[d] ? `<b class="star ${plans[d].type}">${planIcon(plans[d])}</b>` : ""}<span>${n}</span>${half ? `<small>${half === "matin" ? "AM" : "PM"}</small>` : ""}${othersOn.has(d) && d >= S.me.today ? `<b class="dot"></b>` : ""}</div>`;
   }
   for(let i=lead+nDays;i<42;i++) cells += `<div class="cd empty"></div>`;
   return `<div class="cal-panel">
@@ -561,7 +588,7 @@ function openDay(d, sheet){
   if(!sheet && !past && works(S.me.id, d) && !mine) return openOfferModal(d);
   let h = `<h3>${cap(fmtLong(d))}</h3>`;
   const plan = goodPlans()[d];
-  if(plan) h += `<p style="margin:4px 0 0"><b style="color:#b7791f">★ Bon plan</b> : si ce jour est repris, tu as <b>${plan.len} jours libres</b> (du ${fmtShort(plan.from)} au ${fmtShort(plan.to)}).</p>`;
+  if(plan) h += `<p style="margin:4px 0 0"><b style="color:#b7791f">${planIcon(plan)} ${planLabel(plan)}</b> : si ce jour est repris, tu as <b>${plan.len} jours libres</b> (du ${fmtShort(plan.from)} au ${fmtShort(plan.to)}).</p>`;
   if(!past && works(S.me.id, d) && !mine) h += `<div class="actions"><button class="btn small" data-offer="${d}">Je cherche quelqu'un pour ce jour</button></div>`;
   if(mine){
     h += `<p class="sub">Tu as mis ce jour en bourse${acc(mine.accept)}</p>`;
