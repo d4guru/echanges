@@ -254,11 +254,12 @@ function render(){
   const tabs = [
     ["mine", "Calendrier", ICONS.cal, pend],
     ["board", "Bourse", ICONS.swap, nb],
+    ["plans", "Bons plans", ICONS.star, 0],
     ["hist", "Historique", ICONS.clock, 0],
   ];
   if(S.me.is_admin) tabs.push(["admin", "Admin", ICONS.gear, 0]);
   if(!tabs.some(t => t[0] === S.tab)) S.tab = "mine";
-  const views = { mine:viewMine, board:viewBoard, hist:viewHist, admin:viewAdmin };
+  const views = { mine:viewMine, board:viewBoard, plans:viewPlans, hist:viewHist, admin:viewAdmin };
   document.getElementById("app").innerHTML = `
     <header>
       <div class="top"><h1>Échanges de jours</h1><span class="who">${esc(S.me.name)}</span></div>
@@ -273,6 +274,7 @@ const svg = d => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 const ICONS = {
   cal:   svg(`<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>`),
   swap:  svg(`<path d="M7 7h13M16 3l4 4-4 4"/><path d="M17 17H4M8 13l-4 4 4 4"/>`),
+  star:  svg(`<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/>`),
   clock: svg(`<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>`),
   gear:  svg(`<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>`),
   link:  svg(`<path d="M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1"/><path d="M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1"/>`),
@@ -357,12 +359,18 @@ function goodPlans(){
   }
   return plans;
 }
-function plansHtml(){
+// Onglet « Bons plans » : la liste complète
+function viewPlans(){
+  const h = plansHtml(true);
+  setTimeout(() => document.querySelectorAll("[data-plan]").forEach(b => b.onclick = () => openDay(b.dataset.plan, true)));
+  return h;
+}
+function plansHtml(all){
   const plans = goodPlans();
   const list = Object.entries(plans).sort((x, y) => y[1].len - x[1].len || x[0].localeCompare(y[0]));
   let h = `<h2>★ Bons plans</h2><p class="hint">Tes jours qui, s'ils sont repris, te donnent au moins ${PLAN_MIN} jours libres d'affilée.</p>`;
   if(!list.length) return h + `<div class="empty">Aucun bon plan pour le moment.</div>`;
-  const shown = S.plansAll ? list : list.slice(0, 8);
+  const shown = all || S.plansAll ? list : list.slice(0, 8);
   h += shown.map(([d, p]) => `<div class="card plan" data-plan="${d}"><div class="row">
       <div><div class="date">★ ${cap(fmtLong(d))}</div>
         <div class="sub">du ${fmtShort(p.from)} au ${fmtShort(p.to)}</div></div>
