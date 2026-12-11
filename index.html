@@ -329,13 +329,10 @@ function viewMine(){
       <span><b class="star-lg">★</b>Bon plan</span>
     </div>
     <p class="hint" style="text-align:center">${S.calView === "year" ? "Touche un mois pour l'ouvrir" : "Glisse pour changer de mois · touche un jour"}</p>`;
-  h += plansHtml();
   setTimeout(() => {
     bindMine();
     if(S.calView === "year") bindYear(); else bindCal("calMonth", false);
     document.querySelectorAll("[data-view]").forEach(b => b.onclick = () => { S.calView = b.dataset.view; render(); });
-    document.querySelectorAll("[data-plan]").forEach(b => b.onclick = () => openDay(b.dataset.plan, true));
-    const mp = document.getElementById("morePlans"); if(mp) mp.onclick = () => { S.plansAll = true; render(); };
   });
   return h;
 }
