@@ -224,7 +224,7 @@ function render(){
     ["board", "Bourse", ICONS.swap, nb],
     ["hist", "Historique", ICONS.clock, 0],
   ];
-  if(S.me.is_admin) tabs.push(["admin", "Liens", ICONS.link, 0]);
+  if(S.me.is_admin) tabs.push(["admin", "Admin", ICONS.gear, 0]);
   if(!tabs.some(t => t[0] === S.tab)) S.tab = "mine";
   const views = { mine:viewMine, board:viewBoard, hist:viewHist, admin:viewAdmin };
   document.getElementById("app").innerHTML = `
@@ -242,6 +242,7 @@ const ICONS = {
   cal:   svg(`<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>`),
   swap:  svg(`<path d="M7 7h13M16 3l4 4-4 4"/><path d="M17 17H4M8 13l-4 4 4 4"/>`),
   clock: svg(`<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>`),
+  gear:  svg(`<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>`),
   link:  svg(`<path d="M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1"/><path d="M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1"/>`),
 };
 
@@ -563,13 +564,23 @@ function viewAdmin(){
     return `<div class="loading">Chargement…</div>`;
   }
   const base = location.origin + location.pathname;
-  let h = `<p class="hint">Envoie à chacun son lien personnel (par message privé). Ne le partage pas dans un groupe : il permet d'agir au nom de la personne.</p>`;
+  let h = `<h2>Planning</h2>
+    <div class="card">
+      <div class="row"><div><b>Importer le planning Excel</b><div class="sub">Remplace le planning des années choisies. Un aperçu s'affiche avant de valider.</div></div></div>
+      <div class="actions"><button class="btn" id="impBtn">Choisir le fichier…</button></div>
+      <input type="file" id="impFile" accept=".xlsx,.xlsm,.xls" hidden>
+    </div>
+    <h2>Liens personnels</h2>
+    <p class="hint">Envoie à chacun son lien personnel (par message privé). Ne le partage pas dans un groupe : il permet d'agir au nom de la personne.</p>`;
   h += ADMIN_LINKS.map(e => `<div class="card">
       <div class="row"><b>${esc(e.name)}</b>
         <div style="display:flex;gap:6px"><button class="btn small" data-copy="${base}?k=${e.token}">Copier</button>
         <button class="btn danger small" data-reset="${e.id}" data-name="${esc(e.name)}">Nouveau lien</button></div></div>
       <div class="linkrow">${base}?k=${e.token}</div></div>`).join("");
   setTimeout(() => {
+    const fi = document.getElementById("impFile");
+    document.getElementById("impBtn").onclick = () => fi.click();
+    fi.onchange = () => { if(fi.files[0]) startImport(fi.files[0]); fi.value = ""; };
     document.querySelectorAll("[data-copy]").forEach(b => b.onclick = async () => {
       try{ await navigator.clipboard.writeText(b.dataset.copy); toast("Lien copié"); }
       catch(e){ prompt("Copie ce lien :", b.dataset.copy); }
@@ -580,6 +591,115 @@ function viewAdmin(){
     }));
   });
   return h;
+}
+
+// ===== Import du planning Excel =====
+let XLSXLIB = null;
+function loadXlsx(){
+  if(XLSXLIB) return Promise.resolve(XLSXLIB);
+  return new Promise((ok, ko) => {
+    const sc = document.createElement("script");
+    sc.src = "https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js";
+    sc.onload = () => { XLSXLIB = window.XLSX; ok(XLSXLIB); };
+    sc.onerror = () => ko(new Error("Impossible de charger le lecteur Excel"));
+    document.head.appendChild(sc);
+  });
+}
+
+// Lit une feuille du planning : ligne 2 = prénoms (colonnes matin / après-midi), colonne C = dates, « 1 » = travaille
+function parsePlanningSheet(XLSX, ws, year, date1904){
+  const cell = (r, c) => { const x = ws[XLSX.utils.encode_cell({ r, c })]; return x ? x.v : undefined; };
+  const range = XLSX.utils.decode_range(ws["!ref"]);
+  const emps = [];
+  for(let c = 6; c <= range.e.c; c++){
+    const v = cell(1, c);
+    if(typeof v !== "string") continue;
+    const n = v.trim();
+    if(!n || /^(ski|date)$/i.test(n)) continue;
+    emps.push([c, n]);
+  }
+  const rows = []; let lastMonth = 0;
+  for(let r = 4; r <= range.e.r; r++){
+    const raw = ws[XLSX.utils.encode_cell({ r, c:2 })];
+    if(!raw || raw.t !== "n") continue;
+    const p = XLSX.SSF.parse_date_code(raw.v, { date1904: !!date1904 });
+    if(!p || !p.m) continue;
+    if(p.m < lastMonth) break;            // retour en janvier : fin de l'année
+    lastMonth = p.m;
+    const d = `${year}-${pad(p.m)}-${pad(p.d)}`;
+    for(const [c, n] of emps){
+      const a = cell(r, c), b = cell(r, c+1);
+      const am = typeof a === "number" && a >= 1, pm = typeof b === "number" && b >= 1;
+      if(am || pm) rows.push({ n, d, am, pm });
+    }
+  }
+  return { emps: emps.map(e => e[1]), rows };
+}
+
+async function startImport(file){
+  let XLSX, wb;
+  try{
+    toast("Lecture du fichier…");
+    XLSX = await loadXlsx();
+    wb = XLSX.read(await file.arrayBuffer(), { type:"array" });
+  }catch(e){ return toast(e.message || "Fichier illisible", true); }
+  const date1904 = !!(wb.Workbook && wb.Workbook.WBProps && wb.Workbook.WBProps.date1904);
+  const thisYear = +S.me.today.slice(0,4);
+  const sheets = wb.SheetNames.map(n => { const m = n.match(/(20\d\d)/); return { n, y: m ? +m[1] : null }; });
+  modal(`<h3>Quelles feuilles importer ?</h3>
+    <p class="sub">${esc(file.name)}</p>
+    <div class="opts" style="margin-top:10px">${sheets.filter(x => x.y).map(x => `
+      <label class="opt ${x.y >= thisYear ? "on" : ""}" style="margin:0;font-weight:400">
+        <input type="checkbox" value="${esc(x.n)}" data-y="${x.y}" ${x.y >= thisYear ? "checked" : ""}>
+        <div><b>${esc(x.n)}</b><div class="sub">Année ${x.y}</div></div></label>`).join("")}</div>
+    <div class="actions" style="justify-content:flex-end;margin-top:14px"><button class="btn sec" data-x>Annuler</button><button class="btn" data-ok>Voir les changements</button></div>`,
+    (el, close) => {
+      el.querySelectorAll(".opt input").forEach(i => i.onchange = () => i.closest(".opt").classList.toggle("on", i.checked));
+      el.querySelector("[data-x]").onclick = close;
+      el.querySelector("[data-ok]").onclick = async ev => {
+        const picked = [...el.querySelectorAll(".opt input:checked")].map(i => ({ n:i.value, y:+i.dataset.y }));
+        if(!picked.length) return toast("Choisis au moins une feuille", true);
+        const years = [...new Set(picked.map(p => p.y))];
+        if(years.length !== picked.length) return toast("Deux feuilles ont la même année", true);
+        let rows = [];
+        for(const p of picked) rows = rows.concat(parsePlanningSheet(XLSX, wb.Sheets[p.n], p.y, date1904).rows);
+        if(!rows.length) return toast("Aucun jour de travail trouvé dans ces feuilles", true);
+        ev.target.disabled = true;
+        try{
+          const prev = await rpc("ech_admin_import", { p_years:years, p_rows:rows, p_apply:false });
+          close(); showImportPreview(years, rows, prev);
+        }catch(e){ ev.target.disabled = false; toast(e.message, true); }
+      };
+    });
+}
+
+function showImportPreview(years, rows, prev){
+  const ch = prev.changes.filter(c => c.added || c.removed);
+  let h = `<h3>Aperçu de l'import ${years.join(" et ")}</h3>
+    <p><b>${prev.days}</b> jours de travail lus · <b>${ch.reduce((a,c) => a + c.added + c.removed, 0)}</b> changements</p>`;
+  if(prev.missing_exchanges.length){
+    h += `<div class="card" style="border-color:#ecc9c4;background:#fdf3f1">
+      <b style="color:var(--bad)">⚠ ${prev.missing_exchanges.length} échange(s) fait(s) dans l'app ne sont pas dans le fichier</b>
+      <div class="sub" style="margin:4px 0 6px">Si tu importes quand même, ils seront perdus.</div>
+      ${prev.missing_exchanges.map(m => `<div>${cap(fmtShort(m.day))} : ${esc(m.from)} → <b>${esc(m.to)}</b></div>`).join("")}</div>`;
+  }
+  h += ch.length ? `<label>Changements par personne</label>${ch.map(c => `<div class="row" style="padding:4px 0;border-bottom:1px solid var(--line)">
+      <span>${esc(c.name)}</span><span>${c.added ? `<span class="tag">+${c.added}</span>` : ""} ${c.removed ? `<span class="tag orange">−${c.removed}</span>` : ""}</span></div>`).join("")}`
+    : `<p class="sub">Aucun changement par rapport au planning actuel.</p>`;
+  if(prev.new_employees.length) h += `<label>Nouveaux employés (un lien sera créé)</label><p>${prev.new_employees.map(esc).join(", ")}</p>`;
+  if(prev.ignored.length) h += `<p class="sub" style="margin-top:12px">Ignorés : ${prev.ignored.map(esc).join(", ")}</p>`;
+  h += `<div class="actions" style="justify-content:flex-end;margin-top:16px"><button class="btn sec" data-x>Annuler</button><button class="btn" data-ok>Importer</button></div>`;
+  modal(h, (el, close) => {
+    el.querySelector("[data-x]").onclick = close;
+    el.querySelector("[data-ok]").onclick = async ev => {
+      ev.target.disabled = true;
+      try{
+        const r = await rpc("ech_admin_import", { p_years:years, p_rows:rows, p_apply:true });
+        close(); ADMIN_LINKS = null;
+        await refresh(`Planning importé : ${r.days} jours` + (r.created.length ? ` · nouveaux : ${r.created.join(", ")}` : ""));
+      }catch(e){ ev.target.disabled = false; toast(e.message, true); }
+    };
+  });
 }
 
 // ===== Fenêtres =====
