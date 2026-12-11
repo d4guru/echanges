@@ -1,0 +1,449 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1f3d2b">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Échanges">
+<title>Échanges de jours — Cactus Sports</title>
+<style>
+  :root{
+    --bg:#f4f2ec; --card:#ffffff; --ink:#1d2320; --muted:#6b736e; --line:#e3e0d7;
+    --brand:#1f3d2b; --brand2:#2f6b45; --accent:#e0892b; --ok:#2f7d4a; --bad:#b53a2e; --soft:#eef4ef;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+  header{position:sticky;top:0;z-index:5;background:var(--brand);color:#fff;padding:calc(10px + env(safe-area-inset-top)) 16px 0}
+  header .top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+  header h1{font-size:17px;margin:0;font-weight:650;letter-spacing:.2px}
+  header .who{font-size:13px;opacity:.85}
+  nav{display:flex;gap:2px;margin-top:10px;overflow-x:auto;scrollbar-width:none}
+  nav::-webkit-scrollbar{display:none}
+  nav button{flex:1 0 auto;background:none;border:0;color:#fff;opacity:.7;font:inherit;font-size:14px;padding:9px 12px 11px;border-bottom:3px solid transparent;cursor:pointer;white-space:nowrap}
+  nav button.on{opacity:1;border-bottom-color:var(--accent);font-weight:600}
+  .badge{display:inline-block;min-width:18px;padding:0 5px;margin-left:4px;border-radius:9px;background:var(--accent);color:#fff;font-size:11px;line-height:18px;text-align:center;font-weight:700}
+  main{max-width:720px;margin:0 auto;padding:14px 14px 90px}
+  h2{font-size:13px;text-transform:uppercase;letter-spacing:.6px;color:var(--muted);margin:20px 4px 8px;font-weight:650}
+  h2:first-child{margin-top:4px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:8px}
+  .row{display:flex;align-items:center;justify-content:space-between;gap:10px}
+  .date{font-weight:650}
+  .sub{color:var(--muted);font-size:13px}
+  .tag{display:inline-block;font-size:12px;padding:2px 8px;border-radius:999px;background:var(--soft);color:var(--brand2);font-weight:600;white-space:nowrap}
+  .tag.orange{background:#fbeedd;color:#9a5512}
+  .tag.grey{background:#eee;color:#666}
+  .btn{appearance:none;border:0;border-radius:9px;padding:9px 13px;font:inherit;font-size:14px;font-weight:600;cursor:pointer;background:var(--brand2);color:#fff;white-space:nowrap}
+  .btn.sec{background:#fff;color:var(--brand2);border:1px solid #c9d8cd}
+  .btn.danger{background:#fff;color:var(--bad);border:1px solid #ecc9c4}
+  .btn.small{padding:6px 10px;font-size:13px}
+  .btn:disabled{opacity:.5;cursor:default}
+  .actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+  .prop{border-top:1px dashed var(--line);margin-top:10px;padding-top:10px}
+  .empty{color:var(--muted);text-align:center;padding:22px 10px;font-size:14px}
+  .note{font-style:italic;color:#4d5651;font-size:13px;margin-top:4px}
+  .month{position:sticky;top:96px;background:var(--bg);padding:6px 4px;font-weight:700;color:var(--brand);z-index:2}
+  .weeknav{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+  .day{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:6px}
+  .day.closed{opacity:.55}
+  .day.today{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent) inset}
+  .chips{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
+  .chip{font-size:13px;padding:3px 9px;border-radius:999px;background:#f1efe8;border:1px solid #e6e2d7}
+  .chip.me{background:var(--brand2);color:#fff;border-color:var(--brand2)}
+  .chip.offer{border-color:var(--accent);border-style:dashed}
+  .half{font-size:10px;opacity:.75;margin-left:3px}
+  .modal-bg{position:fixed;inset:0;background:rgba(15,20,17,.45);display:flex;align-items:flex-end;justify-content:center;z-index:20}
+  .modal{background:#fff;width:100%;max-width:520px;border-radius:16px 16px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom));max-height:88vh;overflow:auto}
+  @media(min-width:600px){.modal-bg{align-items:center}.modal{border-radius:16px}}
+  .modal h3{margin:0 0 4px;font-size:17px}
+  label{display:block;font-size:13px;font-weight:600;margin:14px 0 6px}
+  .opts{display:flex;flex-direction:column;gap:6px}
+  .opt{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--line);border-radius:10px;padding:10px;cursor:pointer}
+  .opt input{margin-top:3px}
+  .opt.on{border-color:var(--brand2);background:var(--soft)}
+  textarea,select,input[type=text]{width:100%;font:inherit;border:1px solid #d6d2c6;border-radius:9px;padding:9px;background:#fff}
+  .toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#1d2320;color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;z-index:30;max-width:90vw;box-shadow:0 6px 20px rgba(0,0,0,.25)}
+  .toast.err{background:var(--bad)}
+  .center{max-width:420px;margin:60px auto;text-align:center;padding:0 20px}
+  .linkrow{font-size:12px;word-break:break-all;color:var(--muted)}
+  .loading{color:var(--muted);text-align:center;padding:40px}
+  .hint{font-size:13px;color:var(--muted);margin:0 4px 10px}
+</style>
+</head>
+<body>
+<div id="app"><div class="loading">Chargement…</div></div>
+
+<script>
+// ===== Configuration =====
+const SUPABASE_URL = "https://gdwwolgxivucqzdkvqfl.supabase.co";
+const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imdkd3dvbGd4aXZ1Y3F6ZGt2cWZsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTM0NjQ2OTMsImV4cCI6MjEwOTA0MDY5M30.Vdzo6ejj_lPxFaiFqDQ3mYyn6nSgIqDzQa6i1tZh2H0";
+const STORE_KEY = "cactus_echanges_token";
+
+// ===== État =====
+const S = { token:null, me:null, tab:"mine", employees:{}, shifts:{}, board:{offers:[],history:[]}, weekStart:null, mineLimit:45 };
+
+// ===== Stockage (protégé) =====
+function store(k, v){ try{ if(v===undefined) return localStorage.getItem(k); if(v===null) localStorage.removeItem(k); else localStorage.setItem(k, v); }catch(e){ return null; } }
+
+// ===== API =====
+async function rpc(fn, args){
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/${fn}`, {
+    method:"POST",
+    headers:{ "apikey":SUPABASE_KEY, "Authorization":"Bearer "+SUPABASE_KEY, "Content-Type":"application/json" },
+    body: JSON.stringify({ p_token:S.token, ...args })
+  });
+  const txt = await res.text();
+  let data = null; try{ data = txt ? JSON.parse(txt) : null; }catch(e){}
+  if(!res.ok){ throw new Error((data && (data.message || data.hint)) || "Erreur de connexion"); }
+  return data;
+}
+
+// ===== Dates =====
+const pad = n => String(n).padStart(2,"0");
+const iso = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const parse = s => { const [y,m,d] = s.split("-").map(Number); return new Date(y, m-1, d); };
+const addDays = (s, n) => { const d = parse(s); d.setDate(d.getDate()+n); return iso(d); };
+const fmtLong = s => parse(s).toLocaleDateString("fr-CH", { weekday:"long", day:"numeric", month:"long" });
+const fmtShort = s => parse(s).toLocaleDateString("fr-CH", { weekday:"short", day:"numeric", month:"short" });
+const fmtMonth = s => { const t = parse(s).toLocaleDateString("fr-CH", { month:"long", year:"numeric" }); return t.charAt(0).toUpperCase()+t.slice(1); };
+const cap = t => t.charAt(0).toUpperCase()+t.slice(1);
+const mondayOf = s => { const d = parse(s); const wd = (d.getDay()+6)%7; d.setDate(d.getDate()-wd); return iso(d); };
+const esc = t => String(t ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+
+// ===== Données dérivées =====
+const works = (empId, day) => { const s = S.shifts[day]; return !!(s && s[empId]); };
+const myOfferOn = day => S.board.offers.find(o => o.employee_id === S.me.id && o.day === day);
+function myDays(from){ return Object.keys(S.shifts).filter(d => d >= from && works(S.me.id, d)).sort(); }
+function halfLabel(empId, day){ const s = S.shifts[day]?.[empId]; if(!s) return ""; if(s.am && !s.pm) return "matin"; if(!s.am && s.pm) return "après-midi"; return ""; }
+function pendingForMe(){ return S.board.offers.filter(o => o.employee_id === S.me.id).reduce((n,o) => n + o.proposals.length, 0); }
+
+// ===== Chargement =====
+async function loadAll(){
+  const from = addDays(S.me.today, -60), to = addDays(S.me.today, 335);
+  const [plan, board] = await Promise.all([ rpc("ech_planning", { p_from:from, p_to:to }), rpc("ech_board", {}) ]);
+  S.employees = {}; plan.employees.forEach(e => S.employees[e.id] = e.name);
+  S.shifts = {};
+  plan.shifts.forEach(s => { (S.shifts[s.d] ||= {})[s.e] = { am:s.am, pm:s.pm }; });
+  S.board = board;
+}
+
+async function refresh(msg){
+  try{ await loadAll(); render(); if(msg) toast(msg); }
+  catch(e){ toast(e.message, true); }
+}
+
+// ===== Démarrage =====
+async function boot(){
+  const params = new URLSearchParams(location.search);
+  const k = params.get("k");
+  if(k){ store(STORE_KEY, k); history.replaceState(null, "", location.pathname); }
+  S.token = k || store(STORE_KEY);
+  if(!S.token){ return renderNoLink(); }
+  try{
+    S.me = await rpc("ech_me", {});
+    S.weekStart = mondayOf(S.me.today);
+    await loadAll();
+    render();
+  }catch(e){
+    if(/invalide/i.test(e.message)){ store(STORE_KEY, null); return renderNoLink(true); }
+    document.getElementById("app").innerHTML = `<div class="center"><h2>Oups</h2><p>${esc(e.message)}</p><button class="btn" onclick="location.reload()">Réessayer</button></div>`;
+  }
+}
+
+function renderNoLink(bad){
+  document.getElementById("app").innerHTML = `
+    <div class="center">
+      <h1 style="color:var(--brand)">Échanges de jours</h1>
+      <p>${bad ? "Ce lien n'est plus valable." : "Pour accéder à l'app, ouvre ton <b>lien personnel</b>."}</p>
+      <p class="sub">Demande-le à Lorenzo si tu ne l'as pas.</p>
+    </div>`;
+}
+
+// ===== Rendu =====
+function render(){
+  const pend = pendingForMe();
+  const tabs = [
+    ["mine", "Mes jours" + (pend ? `<span class="badge">${pend}</span>` : "")],
+    ["board", "Bourse" + (othersOffers().length ? `<span class="badge" style="background:#ffffff33">${othersOffers().length}</span>` : "")],
+    ["team", "Équipe"],
+    ["hist", "Historique"],
+  ];
+  if(S.me.is_admin) tabs.push(["admin", "Liens"]);
+  const views = { mine:viewMine, board:viewBoard, team:viewTeam, hist:viewHist, admin:viewAdmin };
+  document.getElementById("app").innerHTML = `
+    <header>
+      <div class="top"><h1>Échanges de jours</h1><span class="who">${esc(S.me.name)}</span></div>
+      <nav>${tabs.map(([id,l]) => `<button class="${S.tab===id?"on":""}" data-tab="${id}">${l}</button>`).join("")}</nav>
+    </header>
+    <main>${views[S.tab]()}</main>`;
+  document.querySelectorAll("nav button").forEach(b => b.onclick = () => { S.tab = b.dataset.tab; render(); window.scrollTo(0,0); });
+}
+
+function othersOffers(){ return S.board.offers.filter(o => o.employee_id !== S.me.id); }
+const acceptLabel = a => a === "cession" ? "Cession" : a === "echange" ? "Échange" : "Cession ou échange";
+
+// --- Mes jours ---
+function viewMine(){
+  const mine = S.board.offers.filter(o => o.employee_id === S.me.id);
+  const sent = [];
+  S.board.offers.forEach(o => o.proposals.forEach(p => { if(p.employee_id === S.me.id) sent.push({o,p}); }));
+  let h = "";
+
+  if(mine.length){
+    h += `<h2>Mes annonces en cours</h2>`;
+    h += mine.map(o => `
+      <div class="card">
+        <div class="row"><div><div class="date">${cap(fmtLong(o.day))}</div><div class="sub">${acceptLabel(o.accept)}</div></div>
+          <button class="btn danger small" data-cancel-offer="${o.id}">Retirer</button></div>
+        ${o.note ? `<div class="note">« ${esc(o.note)} »</div>` : ""}
+        ${o.proposals.length ? o.proposals.map(p => `
+          <div class="prop">
+            <div><b>${esc(p.name)}</b> ${p.give_day ? `te propose son <b>${fmtShort(p.give_day)}</b> en échange` : `prend ton jour <b>sans contrepartie</b>`}</div>
+            ${p.note ? `<div class="note">« ${esc(p.note)} »</div>` : ""}
+            <div class="actions"><button class="btn small" data-accept="${p.id}">Accepter</button><button class="btn sec small" data-refuse="${p.id}">Refuser</button></div>
+          </div>`).join("") : `<div class="sub" style="margin-top:8px">Pas encore de proposition.</div>`}
+      </div>`).join("");
+  }
+
+  if(sent.length){
+    h += `<h2>Mes propositions envoyées</h2>`;
+    h += sent.map(({o,p}) => `
+      <div class="card"><div class="row">
+        <div><div><b>${esc(o.name)}</b> — ${fmtShort(o.day)}</div>
+          <div class="sub">${p.give_day ? `contre ton ${fmtShort(p.give_day)}` : "sans contrepartie"} · en attente</div></div>
+        <button class="btn danger small" data-cancel-prop="${p.id}">Annuler</button></div></div>`).join("");
+  }
+
+  const days = myDays(S.me.today);
+  h += `<h2>Mes prochains jours de travail</h2>`;
+  if(!days.length) return h + `<div class="empty">Aucun jour de travail à venir.</div>`;
+  let month = "";
+  days.slice(0, S.mineLimit).forEach(d => {
+    const m = fmtMonth(d);
+    if(m !== month){ month = m; h += `<div class="month">${m}</div>`; }
+    const off = myOfferOn(d), half = halfLabel(S.me.id, d);
+    h += `<div class="card"><div class="row">
+      <div><div class="date">${cap(fmtLong(d))}${half ? ` <span class="tag grey">${half}</span>` : ""}</div></div>
+      ${off ? `<span class="tag orange">En bourse</span>` : `<button class="btn sec small" data-offer="${d}">Proposer un échange</button>`}
+    </div></div>`;
+  });
+  if(days.length > S.mineLimit) h += `<div style="text-align:center;margin-top:10px"><button class="btn sec" id="more">Voir plus</button></div>`;
+  setTimeout(bindMine);
+  return h;
+}
+
+function bindMine(){
+  document.querySelectorAll("[data-offer]").forEach(b => b.onclick = () => openOfferModal(b.dataset.offer));
+  document.querySelectorAll("[data-cancel-offer]").forEach(b => b.onclick = () => act(b, () => rpc("ech_cancel_offer", { p_offer:+b.dataset.cancelOffer }), "Annonce retirée"));
+  document.querySelectorAll("[data-cancel-prop]").forEach(b => b.onclick = () => act(b, () => rpc("ech_cancel_proposal", { p_prop:+b.dataset.cancelProp }), "Proposition annulée"));
+  document.querySelectorAll("[data-refuse]").forEach(b => b.onclick = () => act(b, () => rpc("ech_respond", { p_prop:+b.dataset.refuse, p_accept:false }), "Proposition refusée"));
+  document.querySelectorAll("[data-accept]").forEach(b => b.onclick = () => confirmBox("Confirmer l'échange ?", "Le planning sera modifié tout de suite.", () => act(b, () => rpc("ech_respond", { p_prop:+b.dataset.accept, p_accept:true }), "Échange confirmé ✔")));
+  const more = document.getElementById("more"); if(more) more.onclick = () => { S.mineLimit += 60; render(); };
+}
+
+// --- Bourse ---
+function viewBoard(){
+  const offers = othersOffers();
+  let h = `<p class="hint">Les jours que tes collègues veulent céder ou échanger.</p>`;
+  if(!offers.length) return h + `<div class="empty">Aucune annonce pour le moment.</div>`;
+  h += offers.map(o => {
+    const iWork = works(S.me.id, o.day);
+    const myProp = o.proposals.find(p => p.employee_id === S.me.id);
+    const canTake = !iWork && o.accept !== "echange";
+    const canSwap = !iWork && o.accept !== "cession" && swapCandidates(o).length > 0;
+    let act = "";
+    if(myProp) act = `<span class="tag">Proposition envoyée</span>`;
+    else if(iWork) act = `<span class="sub">Tu travailles déjà ce jour-là.</span>`;
+    else {
+      if(canTake) act += `<button class="btn small" data-take="${o.id}">Je le prends</button>`;
+      if(canSwap) act += `<button class="btn sec small" data-swap="${o.id}">Échanger contre un de mes jours</button>`;
+      if(!canTake && !canSwap) act = `<span class="sub">Aucun de tes jours ne peut être échangé.</span>`;
+    }
+    return `<div class="card">
+      <div class="row"><div><div class="date">${cap(fmtLong(o.day))}</div><div class="sub">${esc(o.name)} · ${acceptLabel(o.accept)}</div></div>
+        ${o.proposals.length ? `<span class="tag grey">${o.proposals.length} prop.</span>` : ""}</div>
+      ${o.note ? `<div class="note">« ${esc(o.note)} »</div>` : ""}
+      <div class="actions">${act}</div></div>`;
+  }).join("");
+  setTimeout(() => {
+    document.querySelectorAll("[data-take]").forEach(b => b.onclick = () => {
+      const o = S.board.offers.find(x => x.id === +b.dataset.take);
+      openProposeModal(o, false);
+    });
+    document.querySelectorAll("[data-swap]").forEach(b => b.onclick = () => {
+      const o = S.board.offers.find(x => x.id === +b.dataset.swap);
+      openProposeModal(o, true);
+    });
+  });
+  return h;
+}
+function swapCandidates(o){ return myDays(S.me.today).filter(d => d !== o.day && !works(o.employee_id, d)); }
+
+// --- Équipe ---
+function viewTeam(){
+  const ws = S.weekStart;
+  const end = addDays(ws, 6);
+  const offerDays = new Set(S.board.offers.map(o => o.day + ":" + o.employee_id));
+  let h = `<div class="weeknav">
+    <button class="btn sec small" id="wprev">‹ Préc.</button>
+    <div style="text-align:center"><b>${fmtShort(ws)} – ${fmtShort(end)}</b><br><a href="#" id="wtoday" class="sub">Aujourd'hui</a></div>
+    <button class="btn sec small" id="wnext">Suiv. ›</button></div>`;
+  for(let i=0;i<7;i++){
+    const d = addDays(ws, i);
+    const ids = Object.keys(S.shifts[d] || {}).map(Number).sort((a,b) => S.employees[a].localeCompare(S.employees[b]));
+    const past = d < S.me.today;
+    h += `<div class="day ${ids.length ? "" : "closed"} ${d === S.me.today ? "today" : ""}">
+      <div class="row"><span class="date">${cap(fmtLong(d))}</span><span class="sub">${ids.length ? ids.length + " pers." : (past ? "" : "Fermé / personne")}</span></div>
+      ${ids.length ? `<div class="chips">${ids.map(id => {
+        const half = halfLabel(id, d);
+        return `<span class="chip ${id === S.me.id ? "me" : ""} ${offerDays.has(d + ":" + id) ? "offer" : ""}">${esc(S.employees[id])}${half ? `<span class="half">${half === "matin" ? "AM" : "PM"}</span>` : ""}</span>`;
+      }).join("")}</div>` : ""}
+    </div>`;
+  }
+  h += `<p class="hint">Bordure pointillée orange : jour proposé dans la bourse.</p>`;
+  setTimeout(() => {
+    document.getElementById("wprev").onclick = () => { S.weekStart = addDays(S.weekStart, -7); render(); };
+    document.getElementById("wnext").onclick = () => { S.weekStart = addDays(S.weekStart, 7); render(); };
+    document.getElementById("wtoday").onclick = e => { e.preventDefault(); S.weekStart = mondayOf(S.me.today); render(); };
+  });
+  return h;
+}
+
+// --- Historique ---
+function viewHist(){
+  const hst = S.board.history;
+  let h = `<p class="hint">Tous les jours qui ont changé de personne.${S.me.is_admin ? " À reporter dans le fichier Excel." : ""}</p>`;
+  if(S.me.is_admin && hst.length) h += `<div style="margin:0 0 10px"><button class="btn sec small" id="csv">Télécharger (CSV pour Excel)</button></div>`;
+  if(!hst.length) return h + `<div class="empty">Aucun échange pour l'instant.</div>`;
+  h += hst.map(m => `<div class="card"><div class="row">
+      <div><div class="date">${cap(fmtLong(m.day))}</div><div class="sub">${esc(m.from_name)} → <b>${esc(m.to_name)}</b></div></div>
+      <span class="sub">${new Date(m.created_at).toLocaleDateString("fr-CH")}</span></div></div>`).join("");
+  setTimeout(() => { const b = document.getElementById("csv"); if(b) b.onclick = exportCsv; });
+  return h;
+}
+function exportCsv(){
+  const rows = [["Jour","Date","Ancien","Nouveau","Échange fait le"]];
+  [...S.board.history].sort((a,b) => a.day.localeCompare(b.day)).forEach(m => rows.push([
+    cap(parse(m.day).toLocaleDateString("fr-CH",{weekday:"long"})), parse(m.day).toLocaleDateString("fr-CH"), m.from_name, m.to_name, new Date(m.created_at).toLocaleDateString("fr-CH")
+  ]));
+  const csv = "﻿" + rows.map(r => r.map(v => `"${String(v).replace(/"/g,'""')}"`).join(";")).join("\r\n");
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([csv], { type:"text/csv;charset=utf-8" }));
+  a.download = `echanges_${S.me.today}.csv`; a.click();
+}
+
+// --- Admin : liens ---
+let ADMIN_LINKS = null;
+function viewAdmin(){
+  if(!ADMIN_LINKS){
+    rpc("ech_admin_links", {}).then(l => { ADMIN_LINKS = l; render(); }).catch(e => toast(e.message, true));
+    return `<div class="loading">Chargement…</div>`;
+  }
+  const base = location.origin + location.pathname;
+  let h = `<p class="hint">Envoie à chacun son lien personnel (par message privé). Ne le partage pas dans un groupe : il permet d'agir au nom de la personne.</p>`;
+  h += ADMIN_LINKS.map(e => `<div class="card">
+      <div class="row"><b>${esc(e.name)}</b>
+        <div style="display:flex;gap:6px"><button class="btn small" data-copy="${base}?k=${e.token}">Copier</button>
+        <button class="btn danger small" data-reset="${e.id}" data-name="${esc(e.name)}">Nouveau lien</button></div></div>
+      <div class="linkrow">${base}?k=${e.token}</div></div>`).join("");
+  setTimeout(() => {
+    document.querySelectorAll("[data-copy]").forEach(b => b.onclick = async () => {
+      try{ await navigator.clipboard.writeText(b.dataset.copy); toast("Lien copié"); }
+      catch(e){ prompt("Copie ce lien :", b.dataset.copy); }
+    });
+    document.querySelectorAll("[data-reset]").forEach(b => b.onclick = () => confirmBox(`Nouveau lien pour ${b.dataset.name} ?`, "L'ancien lien ne fonctionnera plus.", async () => {
+      try{ await rpc("ech_admin_reset_link", { p_emp:+b.dataset.reset }); ADMIN_LINKS = null; render(); toast("Nouveau lien créé"); }
+      catch(e){ toast(e.message, true); }
+    }));
+  });
+  return h;
+}
+
+// ===== Fenêtres =====
+function modal(html, onMount){
+  const bg = document.createElement("div");
+  bg.className = "modal-bg";
+  bg.innerHTML = `<div class="modal">${html}</div>`;
+  bg.onclick = e => { if(e.target === bg) bg.remove(); };
+  document.body.appendChild(bg);
+  onMount && onMount(bg, () => bg.remove());
+}
+function confirmBox(title, text, ok){
+  modal(`<h3>${esc(title)}</h3><p class="sub">${esc(text)}</p>
+    <div class="actions" style="justify-content:flex-end"><button class="btn sec" data-x>Annuler</button><button class="btn" data-ok>Confirmer</button></div>`,
+    (el, close) => { el.querySelector("[data-x]").onclick = close; el.querySelector("[data-ok]").onclick = () => { close(); ok(); }; });
+}
+function radios(name, list, val){
+  return `<div class="opts">${list.map(([v,t,s]) => `<label class="opt ${v===val?"on":""}" style="margin:0;font-weight:400">
+    <input type="radio" name="${name}" value="${v}" ${v===val?"checked":""}><div><b>${t}</b>${s ? `<div class="sub">${s}</div>` : ""}</div></label>`).join("")}</div>`;
+}
+function bindRadios(el){ el.querySelectorAll(".opt input").forEach(i => i.onchange = () => { el.querySelectorAll(".opt").forEach(o => o.classList.toggle("on", o.querySelector("input").checked)); }); }
+
+function openOfferModal(day){
+  modal(`<h3>Proposer mon ${fmtLong(day)}</h3>
+    <label>Ce que tu acceptes</label>
+    ${radios("acc", [
+      ["les_deux","Cession ou échange","Quelqu'un prend ton jour, avec ou sans t'en rendre un"],
+      ["cession","Cession seulement","Tu donnes ce jour, sans rien en retour"],
+      ["echange","Échange seulement","Tu veux un de ses jours en retour"]
+    ], "les_deux")}
+    <label>Message (optionnel)</label>
+    <textarea rows="2" maxlength="300" placeholder="Ex. : rendez-vous médical, je préférerais un samedi…"></textarea>
+    <div class="actions" style="justify-content:flex-end"><button class="btn sec" data-x>Annuler</button><button class="btn" data-ok>Publier</button></div>`,
+    (el, close) => {
+      bindRadios(el);
+      el.querySelector("[data-x]").onclick = close;
+      el.querySelector("[data-ok]").onclick = async ev => {
+        const accept = el.querySelector("input[name=acc]:checked").value;
+        const note = el.querySelector("textarea").value;
+        ev.target.disabled = true;
+        try{ await rpc("ech_create_offer", { p_day:day, p_accept:accept, p_note:note }); close(); refresh("Annonce publiée dans la bourse"); }
+        catch(e){ ev.target.disabled = false; toast(e.message, true); }
+      };
+    });
+}
+
+function openProposeModal(o, swap){
+  const cands = swap ? swapCandidates(o) : [];
+  modal(`<h3>${swap ? "Échanger" : "Prendre"} le ${fmtLong(o.day)}</h3>
+    <p class="sub">Annonce de ${esc(o.name)}</p>
+    ${swap ? `<label>Ton jour que tu lui donnes</label>
+      <select>${cands.map(d => `<option value="${d}">${cap(fmtLong(d))}${halfLabel(S.me.id,d) ? " (" + halfLabel(S.me.id,d) + ")" : ""}</option>`).join("")}</select>
+      <p class="sub" style="margin-top:6px">Seuls les jours où ${esc(o.name)} ne travaille pas sont proposés.</p>`
+      : `<p>Tu travailleras ce jour à la place de ${esc(o.name)}, sans lui rendre de jour.</p>`}
+    <label>Message (optionnel)</label>
+    <textarea rows="2" maxlength="300"></textarea>
+    <div class="actions" style="justify-content:flex-end"><button class="btn sec" data-x>Annuler</button><button class="btn" data-ok>Envoyer</button></div>`,
+    (el, close) => {
+      el.querySelector("[data-x]").onclick = close;
+      el.querySelector("[data-ok]").onclick = async ev => {
+        const give = swap ? el.querySelector("select").value : null;
+        ev.target.disabled = true;
+        try{ await rpc("ech_propose", { p_offer:o.id, p_give_day:give, p_note:el.querySelector("textarea").value }); close(); refresh(`Proposition envoyée à ${o.name}`); }
+        catch(e){ ev.target.disabled = false; toast(e.message, true); }
+      };
+    });
+}
+
+async function act(btn, fn, msg){
+  btn.disabled = true;
+  try{ await fn(); await refresh(msg); }
+  catch(e){ btn.disabled = false; toast(e.message, true); refresh(); }
+}
+
+let toastTimer;
+function toast(msg, err){
+  document.querySelectorAll(".toast").forEach(t => t.remove());
+  const t = document.createElement("div");
+  t.className = "toast" + (err ? " err" : ""); t.textContent = msg;
+  document.body.appendChild(t);
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.remove(), 3500);
+}
+
+// Rafraîchit quand on revient sur l'app
+document.addEventListener("visibilitychange", () => { if(!document.hidden && S.me) refresh(); });
+
+boot();
+</script>
+</body>
+</html>
