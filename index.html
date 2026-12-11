@@ -95,6 +95,27 @@
   .cd.mine{background:var(--accent);color:#fff;font-weight:650}
   .cd.past{opacity:.38}
   .cd.today{box-shadow:0 0 0 2px var(--ink) inset}
+  .cd .star{position:absolute;top:2px;left:5px;font-size:11px;color:#f2b300;text-shadow:0 0 2px rgba(0,0,0,.35)}
+  .star-lg{color:#f2b300;font-size:14px}
+  .seg{display:inline-flex;background:#e9e6dc;border-radius:9px;padding:2px}
+  .seg button{border:0;background:none;font:inherit;font-size:13px;font-weight:600;color:var(--muted);padding:6px 14px;border-radius:7px;cursor:pointer}
+  .seg button.on{background:#fff;color:var(--brand2);box-shadow:0 1px 3px rgba(0,0,0,.1)}
+  .years{display:flex;gap:6px;justify-content:center;margin-bottom:10px}
+  .years button{border:1px solid var(--line);background:#fff;border-radius:999px;padding:5px 14px;font:inherit;font-size:14px;font-weight:600;cursor:pointer;color:var(--muted)}
+  .years button.on{background:var(--brand2);border-color:var(--brand2);color:#fff}
+  .ygrid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+  @media(min-width:560px){.ygrid{grid-template-columns:repeat(3,1fr)}}
+  .ymonth{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px;cursor:pointer}
+  .ytitle{font-weight:700;color:var(--brand);font-size:13px;margin-bottom:5px;text-align:center}
+  .ydays{display:grid;grid-template-columns:repeat(7,1fr);gap:2px}
+  .ydays i{font-style:normal;font-size:9.5px;line-height:17px;height:17px;text-align:center;border-radius:4px;color:#555;position:relative}
+  .ydays i.work{background:var(--brand2);color:#fff;font-weight:600}
+  .ydays i.mine{background:var(--accent);color:#fff;font-weight:600}
+  .ydays i.past{opacity:.35}
+  .ydays i.today{box-shadow:0 0 0 1.5px var(--ink) inset}
+  .ydays i.plan{box-shadow:0 0 0 2px #f2b300 inset}
+  .plan{cursor:pointer}
+  .plan .big{font-size:22px;font-weight:800;color:var(--brand2);line-height:1}
   .cd .dot{position:absolute;top:5px;right:5px;width:7px;height:7px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 1.5px #fff}
   .cal-legend{display:flex;flex-wrap:wrap;gap:12px;justify-content:center;font-size:12px;color:var(--muted);margin:10px 0 4px}
   .cal-legend span{display:flex;align-items:center;gap:5px}
@@ -283,16 +304,87 @@ function viewMine(){
         <button class="btn danger small" data-cancel-prop="${p.id}">Annuler</button></div></div>`).join("");
   }
 
-  h += `<h2>Mon calendrier</h2>`;
-  h += calHtml("calMonth", false) + `
+  h += `<div class="row" style="margin:20px 4px 8px"><h2 style="margin:0">Mon calendrier</h2>
+    <div class="seg"><button class="${S.calView !== "year" ? "on" : ""}" data-view="month">Mois</button><button class="${S.calView === "year" ? "on" : ""}" data-view="year">Année</button></div></div>`;
+  h += (S.calView === "year" ? yearHtml() : calHtml("calMonth", false)) + `
     <div class="cal-legend">
       <span><i class="lg work"></i>Je travaille</span>
       <span><i class="lg mine"></i>Mis en bourse</span>
       <span><i class="lg dot"></i>Proposé par un collègue</span>
+      <span><b class="star-lg">★</b>Bon plan</span>
     </div>
-    <p class="hint" style="text-align:center">Glisse pour changer de mois · touche un jour</p>`;
-  setTimeout(() => { bindMine(); bindCal("calMonth", false); });
+    <p class="hint" style="text-align:center">${S.calView === "year" ? "Touche un mois pour l'ouvrir" : "Glisse pour changer de mois · touche un jour"}</p>`;
+  h += plansHtml();
+  setTimeout(() => {
+    bindMine();
+    if(S.calView === "year") bindYear(); else bindCal("calMonth", false);
+    document.querySelectorAll("[data-view]").forEach(b => b.onclick = () => { S.calView = b.dataset.view; render(); });
+    document.querySelectorAll("[data-plan]").forEach(b => b.onclick = () => openDay(b.dataset.plan, true));
+    const mp = document.getElementById("morePlans"); if(mp) mp.onclick = () => { S.plansAll = true; render(); };
+  });
   return h;
+}
+
+// ===== Bons plans : un jour repris = au moins 5 jours libres d'affilée =====
+const PLAN_MIN = 5;
+function goodPlans(){
+  const keys = Object.keys(S.shifts).sort();
+  if(!keys.length) return {};
+  // Seulement la période couverte par le planning (au-delà, on ne sait pas si on travaille)
+  const lo = [addDays(S.me.today, -60), keys[0]].sort()[1];
+  const hi = [addDays(S.me.today, 399), keys[keys.length-1]].sort()[0];
+  const off = d => !works(S.me.id, d);
+  const plans = {};
+  for(const d of myDays(S.me.today)){
+    let a = d, b = d;
+    while(true){ const p = addDays(a, -1); if(p < lo || !off(p)) break; a = p; }
+    while(true){ const n = addDays(b, 1); if(n > hi || !off(n)) break; b = n; }
+    const len = Math.round((parse(b) - parse(a)) / 864e5) + 1;
+    if(len >= PLAN_MIN) plans[d] = { len, from:a, to:b };
+  }
+  return plans;
+}
+function plansHtml(){
+  const plans = goodPlans();
+  const list = Object.entries(plans).sort((x, y) => y[1].len - x[1].len || x[0].localeCompare(y[0]));
+  let h = `<h2>★ Bons plans</h2><p class="hint">Tes jours qui, s'ils sont repris, te donnent au moins ${PLAN_MIN} jours libres d'affilée.</p>`;
+  if(!list.length) return h + `<div class="empty">Aucun bon plan pour le moment.</div>`;
+  const shown = S.plansAll ? list : list.slice(0, 8);
+  h += shown.map(([d, p]) => `<div class="card plan" data-plan="${d}"><div class="row">
+      <div><div class="date">★ ${cap(fmtLong(d))}</div>
+        <div class="sub">du ${fmtShort(p.from)} au ${fmtShort(p.to)}</div></div>
+      <div style="text-align:right"><div class="big">${p.len}</div><div class="sub">jours libres</div>
+      ${myOfferOn(d) ? `<span class="tag orange">En bourse</span>` : ""}</div></div></div>`).join("");
+  if(list.length > shown.length) h += `<div style="text-align:center"><button class="btn sec small" id="morePlans">Voir les ${list.length} bons plans</button></div>`;
+  return h;
+}
+
+// ===== Vue année =====
+function yearHtml(){
+  const y = +(S.calYear || S.calMonth.slice(0,4));
+  const years = [...new Set(Object.keys(S.shifts).map(d => +d.slice(0,4)))].sort();
+  const plans = goodPlans();
+  let h = `<div class="years">${years.map(yy => `<button class="${yy === y ? "on" : ""}" data-year="${yy}">${yy}</button>`).join("")}</div><div class="ygrid">`;
+  for(let m = 1; m <= 12; m++){
+    const mm = `${y}-${pad(m)}-01`, first = parse(mm);
+    const lead = (first.getDay()+6)%7, nDays = new Date(y, m, 0).getDate();
+    let cells = "";
+    for(let i=0;i<lead;i++) cells += `<i></i>`;
+    for(let n=1;n<=nDays;n++){
+      const d = `${y}-${pad(m)}-${pad(n)}`, cls = [];
+      if(works(S.me.id, d)) cls.push(myOfferOn(d) ? "mine" : "work");
+      if(d < S.me.today) cls.push("past");
+      if(d === S.me.today) cls.push("today");
+      if(plans[d]) cls.push("plan");
+      cells += `<i class="${cls.join(" ")}">${n}</i>`;
+    }
+    h += `<div class="ymonth" data-month="${mm}"><div class="ytitle">${cap(first.toLocaleDateString("fr-CH",{ month:"long" }))}</div><div class="ydays">${cells}</div></div>`;
+  }
+  return h + `</div>`;
+}
+function bindYear(){
+  document.querySelectorAll("[data-year]").forEach(b => b.onclick = () => { S.calYear = +b.dataset.year; render(); });
+  document.querySelectorAll("[data-month]").forEach(b => b.onclick = () => { S.calMonth = b.dataset.month; S.calView = "month"; render(); });
 }
 
 // ===== Calendrier =====
@@ -307,6 +399,7 @@ function calPanel(m, team){
   const lead = (first.getDay()+6)%7;
   const nDays = new Date(first.getFullYear(), first.getMonth()+1, 0).getDate();
   const othersOn = new Set(othersOffers().map(o => o.day));
+  const plans = team ? {} : goodPlans();
   let cells = "";
   for(let i=0;i<lead;i++) cells += `<div class="cd empty"></div>`;
   for(let n=1;n<=nDays;n++){
@@ -324,7 +417,7 @@ function calPanel(m, team){
     }
     if(works(S.me.id, d)) cls.push(myOfferOn(d) ? "mine" : "work");
     const half = works(S.me.id, d) ? halfLabel(S.me.id, d) : "";
-    cells += `<div class="${cls.join(" ")}" data-day="${d}"><span>${n}</span>${half ? `<small>${half === "matin" ? "AM" : "PM"}</small>` : ""}${othersOn.has(d) && d >= S.me.today ? `<b class="dot"></b>` : ""}</div>`;
+    cells += `<div class="${cls.join(" ")}" data-day="${d}">${plans[d] ? `<b class="star">★</b>` : ""}<span>${n}</span>${half ? `<small>${half === "matin" ? "AM" : "PM"}</small>` : ""}${othersOn.has(d) && d >= S.me.today ? `<b class="dot"></b>` : ""}</div>`;
   }
   for(let i=lead+nDays;i<42;i++) cells += `<div class="cd empty"></div>`;
   return `<div class="cal-panel">
@@ -447,6 +540,8 @@ function openDay(d, sheet){
   // Mon jour de travail, pas encore en bourse : on propose directement
   if(!sheet && !past && works(S.me.id, d) && !mine) return openOfferModal(d);
   let h = `<h3>${cap(fmtLong(d))}</h3>`;
+  const plan = goodPlans()[d];
+  if(plan) h += `<p style="margin:4px 0 0"><b style="color:#b7791f">★ Bon plan</b> : si ce jour est repris, tu as <b>${plan.len} jours libres</b> (du ${fmtShort(plan.from)} au ${fmtShort(plan.to)}).</p>`;
   if(!past && works(S.me.id, d) && !mine) h += `<div class="actions"><button class="btn small" data-offer="${d}">Je cherche quelqu'un pour ce jour</button></div>`;
   if(mine){
     h += `<p class="sub">Tu as mis ce jour en bourse${acc(mine.accept)}</p>`;
