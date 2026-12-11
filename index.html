@@ -75,6 +75,9 @@
   .linkrow{font-size:12px;word-break:break-all;color:var(--muted)}
   .loading{color:var(--muted);text-align:center;padding:40px}
   .hint{font-size:13px;color:var(--muted);margin:0 4px 10px}
+  .install{background:var(--soft);border-color:#c9d8cd}
+  .instx{border:0;background:none;font-size:16px;color:var(--muted);cursor:pointer;padding:4px 6px;align-self:flex-start}
+  .steps{padding-left:20px;margin:12px 0} .steps li{margin-bottom:10px;line-height:1.45}
   /* Calendrier */
   .cal{overflow:hidden;touch-action:pan-y;user-select:none;-webkit-user-select:none;background:var(--card);border:1px solid var(--line);border-radius:14px}
   .cal-track{display:flex;will-change:transform;backface-visibility:hidden}
@@ -266,7 +269,7 @@ function render(){
     <header>
       <div class="top"><h1>Échanges de jours</h1><span class="who">${esc(S.me.name)}</span></div>
     </header>
-    <main>${views[S.tab]()}</main>
+    <main>${installBanner()}${views[S.tab]()}</main>
     <nav>${tabs.map(([id,l,ic,n]) => `<button class="${S.tab===id?"on":""}" data-tab="${id}">${ic}${n ? `<span class="badge">${n}</span>` : ""}<span>${l}</span></button>`).join("")}</nav>`;
   document.querySelectorAll("nav button").forEach(b => b.onclick = () => { S.tab = b.dataset.tab; render(); window.scrollTo(0,0); });
 }
@@ -718,19 +721,29 @@ function viewAdmin(){
       <input type="file" id="impFile" accept=".xlsx,.xlsm,.xls" hidden>
     </div>
     <h2>Liens personnels</h2>
-    <p class="hint">Envoie à chacun son lien personnel (par message privé). Ne le partage pas dans un groupe : il permet d'agir au nom de la personne.</p>`;
+    <p class="hint">Envoie à chacun son message (par message privé) : il contient son lien et comment installer l'app. Ne le partage pas dans un groupe : le lien permet d'agir au nom de la personne.</p>`;
   h += ADMIN_LINKS.map(e => `<div class="card">
       <div class="row"><b>${esc(e.name)}</b>
-        <div style="display:flex;gap:6px"><button class="btn small" data-copy="${base}?k=${e.token}">Copier</button>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">
+        <button class="btn small" data-share="${e.id}">Partager</button>
+        <button class="btn sec small" data-copy="${e.id}">Copier</button>
         <button class="btn danger small" data-reset="${e.id}" data-name="${esc(e.name)}">Nouveau lien</button></div></div>
       <div class="linkrow">${base}?k=${e.token}</div></div>`).join("");
   setTimeout(() => {
     const fi = document.getElementById("impFile");
     document.getElementById("impBtn").onclick = () => fi.click();
     fi.onchange = () => { if(fi.files[0]) startImport(fi.files[0]); fi.value = ""; };
-    document.querySelectorAll("[data-copy]").forEach(b => b.onclick = async () => {
-      try{ await navigator.clipboard.writeText(b.dataset.copy); toast("Lien copié"); }
-      catch(e){ prompt("Copie ce lien :", b.dataset.copy); }
+    const msgFor = id => { const e = ADMIN_LINKS.find(x => x.id === +id); return inviteMessage(e.name, `${base}?k=${e.token}`); };
+    const copy = async txt => {
+      try{ await navigator.clipboard.writeText(txt); toast("Message copié"); }
+      catch(e){ modal(`<h3>Copie ce message</h3><textarea rows="12" readonly>${esc(txt)}</textarea><div class="actions" style="justify-content:flex-end"><button class="btn sec" data-x>Fermer</button></div>`,
+        (el, close) => { el.querySelector("[data-x]").onclick = close; const t = el.querySelector("textarea"); t.focus(); t.select(); }); }
+    };
+    document.querySelectorAll("[data-copy]").forEach(b => b.onclick = () => copy(msgFor(b.dataset.copy)));
+    document.querySelectorAll("[data-share]").forEach(b => b.onclick = async () => {
+      const txt = msgFor(b.dataset.share);
+      if(navigator.share){ try{ await navigator.share({ text: txt }); }catch(e){} }
+      else copy(txt);
     });
     document.querySelectorAll("[data-reset]").forEach(b => b.onclick = () => confirmBox(`Nouveau lien pour ${b.dataset.name} ?`, "L'ancien lien ne fonctionnera plus.", async () => {
       try{ await rpc("ech_admin_reset_link", { p_emp:+b.dataset.reset }); ADMIN_LINKS = null; render(); toast("Nouveau lien créé"); }
@@ -738,6 +751,61 @@ function viewAdmin(){
     }));
   });
   return h;
+}
+
+// ===== Aide à l'installation =====
+let INSTALL_PROMPT = null;
+window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); INSTALL_PROMPT = e; if(S.me) render(); });
+window.addEventListener("appinstalled", () => { INSTALL_PROMPT = null; store("install_hide", "1"); if(S.me) render(); });
+const isStandalone = () => (window.matchMedia && matchMedia("(display-mode: standalone)").matches) || navigator.standalone === true;
+const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+const isAndroid = () => /android/i.test(navigator.userAgent);
+function installBanner(){
+  if(isStandalone() || store("install_hide") === "1" || !(isIOS() || isAndroid())) return "";
+  setTimeout(() => {
+    const b = document.getElementById("instBtn"); if(b) b.onclick = openInstallHelp;
+    const x = document.getElementById("instX"); if(x) x.onclick = () => { store("install_hide", "1"); render(); };
+  });
+  return `<div class="card install"><div class="row">
+      <div><b>Installe l'app sur ton téléphone</b><div class="sub">Pour l'ouvrir en plein écran, comme une vraie app.</div></div>
+      <button class="instx" id="instX" aria-label="Fermer">✕</button></div>
+      <div class="actions"><button class="btn small" id="instBtn">Comment faire ?</button></div></div>`;
+}
+async function openInstallHelp(){
+  if(INSTALL_PROMPT){                     // Android/Chrome : installation directe
+    INSTALL_PROMPT.prompt();
+    try{ await INSTALL_PROMPT.userChoice; }catch(e){}
+    INSTALL_PROMPT = null; return;
+  }
+  const ios = isIOS(), notSafari = ios && /crios|fxios|edgios/i.test(navigator.userAgent);
+  const steps = ios ? [
+      notSafari ? "Ouvre ce lien dans <b>Safari</b> (l'installation ne marche pas depuis un autre navigateur)." : "Tu es bien dans <b>Safari</b>.",
+      "Touche le bouton <b>Partager</b> (le carré avec une flèche vers le haut), en bas de l'écran.",
+      "Fais défiler et touche <b>« Sur l'écran d'accueil »</b>.",
+      "Touche <b>« Ajouter »</b> en haut à droite.",
+      "Ouvre ensuite l'app depuis l'icône <b>Échanges</b>." ]
+    : [
+      "Ouvre ce lien dans <b>Chrome</b>.",
+      "Touche le menu <b>⋮</b> en haut à droite.",
+      "Touche <b>« Installer l'application »</b> (ou <b>« Ajouter à l'écran d'accueil »</b> puis <b>« Installer »</b>).",
+      "Sur Samsung, l'app arrive dans la <b>liste des applications</b> : balaie l'écran vers le haut et cherche <b>Échanges</b>.",
+      "Ouvre ensuite toujours l'app depuis cette icône." ];
+  modal(`<h3>Installer sur ${ios ? "iPhone" : "Samsung / Android"}</h3>
+    <ol class="steps">${steps.map(t => `<li>${t}</li>`).join("")}</ol>
+    <div class="actions" style="justify-content:flex-end"><button class="btn sec" data-x>Fermer</button></div>`,
+    (el, close) => { el.querySelector("[data-x]").onclick = close; });
+}
+
+// Message d'invitation : lien + installation iPhone / Samsung
+function inviteMessage(name, link){
+  return `Salut ${name} ! Voici ton lien personnel pour l'app Échanges (ne le partage pas) :
+${link}
+
+📱 iPhone : ouvre le lien dans Safari → bouton Partager (carré avec une flèche) → « Sur l'écran d'accueil » → « Ajouter ».
+
+📱 Samsung / Android : ouvre le lien dans Chrome → menu ⋮ → « Installer l'application » (ou « Ajouter à l'écran d'accueil », puis « Installer »). L'app se trouve ensuite dans la liste des applications (balaie l'écran vers le haut).
+
+Ensuite, ouvre toujours l'app depuis l'icône « Échanges ».`;
 }
 
 // ===== Import du planning Excel =====
