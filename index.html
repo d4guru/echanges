@@ -95,6 +95,13 @@
   .cd.mine{background:var(--accent);color:#fff;font-weight:650}
   .cd.past{opacity:.38}
   .cd.today{box-shadow:0 0 0 2px var(--ink) inset}
+  .cd.vac{background:#d6ebfa;color:#1d5f8f;font-weight:600}
+  .cd.tele{background:#8b5cc7;color:#fff;font-weight:650}
+  .ydays i.vac{background:#d6ebfa;color:#1d5f8f}
+  .ydays i.tele{background:#8b5cc7;color:#fff}
+  .lg.vac{background:#d6ebfa;box-shadow:0 0 0 1px #9cc9ea inset} .lg.tele{background:#8b5cc7}
+  .tag.vac{background:#d6ebfa;color:#1d5f8f} .tag.tele{background:#ece3f7;color:#6b3fa8}
+  .chip.vacchip{background:#eaf4fc;border-color:#cfe4f5;color:#1d5f8f}
   .cd .star{position:absolute;top:2px;left:5px;font-size:11px;color:#f2b300;text-shadow:0 0 2px rgba(0,0,0,.35)}
   .star-lg{color:#f2b300;font-size:14px}
   .seg{display:inline-flex;background:#e9e6dc;border-radius:9px;padding:2px}
@@ -170,6 +177,8 @@ const esc = t => String(t ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&l
 
 // ===== Données dérivées =====
 const works = (empId, day) => { const s = S.shifts[day]; return !!(s && s[empId]); };
+// Marque d'un jour non travaillé : "vac" (vacances) ou "tele" (télétravail, visible seulement par soi)
+const markOf = (empId, day) => { const m = S.marks && S.marks[day]; return m && !works(empId, day) ? m[empId] : null; };
 const myOfferOn = day => S.board.offers.find(o => o.employee_id === S.me.id && o.day === day);
 function myDays(from){ return Object.keys(S.shifts).filter(d => d >= from && works(S.me.id, d)).sort(); }
 function halfLabel(empId, day){ const s = S.shifts[day]?.[empId]; if(!s) return ""; if(s.am && !s.pm) return "matin"; if(!s.am && s.pm) return "après-midi"; return ""; }
@@ -187,6 +196,8 @@ async function loadAll(){
   S.employees = {}; plan.employees.forEach(e => S.employees[e.id] = e.name);
   S.shifts = {};
   [...past.shifts, ...plan.shifts].forEach(s => { (S.shifts[s.d] ||= {})[s.e] = { am:s.am, pm:s.pm }; });
+  S.marks = {};
+  [...(past.marks || []), ...(plan.marks || [])].forEach(m => { (S.marks[m.d] ||= {})[m.e] = m.k; });
   S.board = board;
 }
 
@@ -310,6 +321,8 @@ function viewMine(){
     <div class="cal-legend">
       <span><i class="lg work"></i>Je travaille</span>
       <span><i class="lg mine"></i>Mis en bourse</span>
+      <span><i class="lg vac"></i>Vacances</span>
+      <span><i class="lg tele"></i>Télétravail</span>
       <span><i class="lg dot"></i>Proposé par un collègue</span>
       <span><b class="star-lg">★</b>Bon plan</span>
     </div>
@@ -333,7 +346,7 @@ function goodPlans(){
   // Seulement la période couverte par le planning (au-delà, on ne sait pas si on travaille)
   const lo = [addDays(S.me.today, -60), keys[0]].sort()[1];
   const hi = [addDays(S.me.today, 399), keys[keys.length-1]].sort()[0];
-  const off = d => !works(S.me.id, d);
+  const off = d => !works(S.me.id, d) && markOf(S.me.id, d) !== "tele";
   const plans = {};
   for(const d of myDays(S.me.today)){
     let a = d, b = d;
@@ -373,6 +386,7 @@ function yearHtml(){
     for(let n=1;n<=nDays;n++){
       const d = `${y}-${pad(m)}-${pad(n)}`, cls = [];
       if(works(S.me.id, d)) cls.push(myOfferOn(d) ? "mine" : "work");
+      else if(markOf(S.me.id, d)) cls.push(markOf(S.me.id, d));
       if(d < S.me.today) cls.push("past");
       if(d === S.me.today) cls.push("today");
       if(plans[d]) cls.push("plan");
@@ -416,6 +430,7 @@ function calPanel(m, team){
       continue;
     }
     if(works(S.me.id, d)) cls.push(myOfferOn(d) ? "mine" : "work");
+    else if(markOf(S.me.id, d)) cls.push(markOf(S.me.id, d));
     const half = works(S.me.id, d) ? halfLabel(S.me.id, d) : "";
     cells += `<div class="${cls.join(" ")}" data-day="${d}">${plans[d] ? `<b class="star">★</b>` : ""}<span>${n}</span>${half ? `<small>${half === "matin" ? "AM" : "PM"}</small>` : ""}${othersOn.has(d) && d >= S.me.today ? `<b class="dot"></b>` : ""}</div>`;
   }
@@ -564,7 +579,12 @@ function openDay(d, sheet){
     h += `<div class="prop"><div><b>${esc(o.name)}</b> cherche quelqu'un pour ce jour${acc(o.accept)}</div>
       ${o.note ? `<div class="note">« ${esc(o.note)} »</div>` : ""}<div class="actions">${a}</div></div>`;
   });
-  h += `<label>Qui travaille</label>${whoWorks(d)}
+  if(markOf(S.me.id, d) === "vac") h += `<p><span class="tag vac">Tu es en vacances</span></p>`;
+  if(markOf(S.me.id, d) === "tele") h += `<p><span class="tag tele">Télétravail</span></p>`;
+  const onVac = Object.entries((S.marks || {})[d] || {}).filter(([id, k]) => k === "vac" && +id !== S.me.id && S.employees[id]).map(([id]) => S.employees[id]).sort();
+  h += `<label>Qui travaille</label>${whoWorks(d)}`;
+  if(onVac.length) h += `<label>En vacances</label><div class="chips">${onVac.map(n => `<span class="chip vacchip">${esc(n)}</span>`).join("")}</div>`;
+  h += `
     <div class="actions" style="justify-content:flex-end;margin-top:16px"><button class="btn sec" data-x>Fermer</button></div>`;
   modal(h, (el, close) => {
     el.querySelector("[data-x]").onclick = close;
@@ -701,9 +721,13 @@ function loadXlsx(){
   });
 }
 
-// Lit une feuille du planning : ligne 2 = prénoms (colonnes matin / après-midi), colonne C = dates, « 1 » = travaille
+// Lit une feuille du planning : ligne 2 = prénoms (colonnes matin / après-midi), colonne C = dates, « 1 » = travaille.
+// Couleurs : vert = vacances ; violet (ou turquoise « boulot maison ») = télétravail.
+const XL_VAC = ["4ADE00","00DF00","00FF00"], XL_TELE = ["9A3266","00EBDF"];
 function parsePlanningSheet(XLSX, ws, year, date1904){
-  const cell = (r, c) => { const x = ws[XLSX.utils.encode_cell({ r, c })]; return x ? x.v : undefined; };
+  const enc = XLSX.utils.encode_cell;
+  const cell = (r, c) => { const x = ws[enc({ r, c })]; return x ? x.v : undefined; };
+  const rgb = (r, c) => { const x = ws[enc({ r, c })]; const f = x && x.s && x.s.fgColor; return f && f.rgb ? String(f.rgb).slice(-6).toUpperCase() : null; };
   const range = XLSX.utils.decode_range(ws["!ref"]);
   const emps = [];
   for(let c = 6; c <= range.e.c; c++){
@@ -713,9 +737,9 @@ function parsePlanningSheet(XLSX, ws, year, date1904){
     if(!n || /^(ski|date)$/i.test(n)) continue;
     emps.push([c, n]);
   }
-  const rows = []; let lastMonth = 0;
+  const rows = [], marks = []; let lastMonth = 0;
   for(let r = 4; r <= range.e.r; r++){
-    const raw = ws[XLSX.utils.encode_cell({ r, c:2 })];
+    const raw = ws[enc({ r, c:2 })];
     if(!raw || raw.t !== "n") continue;
     const p = XLSX.SSF.parse_date_code(raw.v, { date1904: !!date1904 });
     if(!p || !p.m) continue;
@@ -725,10 +749,13 @@ function parsePlanningSheet(XLSX, ws, year, date1904){
     for(const [c, n] of emps){
       const a = cell(r, c), b = cell(r, c+1);
       const am = typeof a === "number" && a >= 1, pm = typeof b === "number" && b >= 1;
-      if(am || pm) rows.push({ n, d, am, pm });
+      if(am || pm){ rows.push({ n, d, am, pm }); continue; }
+      const col = rgb(r, c) || rgb(r, c+1);
+      if(XL_VAC.includes(col)) marks.push({ n, d, k:"vac" });
+      else if(XL_TELE.includes(col)) marks.push({ n, d, k:"tele" });
     }
   }
-  return { emps: emps.map(e => e[1]), rows };
+  return { emps: emps.map(e => e[1]), rows, marks };
 }
 
 async function startImport(file){
@@ -736,7 +763,7 @@ async function startImport(file){
   try{
     toast("Lecture du fichier…");
     XLSX = await loadXlsx();
-    wb = XLSX.read(await file.arrayBuffer(), { type:"array" });
+    wb = XLSX.read(await file.arrayBuffer(), { type:"array", cellStyles:true });
   }catch(e){ return toast(e.message || "Fichier illisible", true); }
   const date1904 = !!(wb.Workbook && wb.Workbook.WBProps && wb.Workbook.WBProps.date1904);
   const thisYear = +S.me.today.slice(0,4);
@@ -756,22 +783,23 @@ async function startImport(file){
         if(!picked.length) return toast("Choisis au moins une feuille", true);
         const years = [...new Set(picked.map(p => p.y))];
         if(years.length !== picked.length) return toast("Deux feuilles ont la même année", true);
-        let rows = [];
-        for(const p of picked) rows = rows.concat(parsePlanningSheet(XLSX, wb.Sheets[p.n], p.y, date1904).rows);
+        let rows = [], marks = [];
+        for(const p of picked){ const r = parsePlanningSheet(XLSX, wb.Sheets[p.n], p.y, date1904); rows = rows.concat(r.rows); marks = marks.concat(r.marks); }
         if(!rows.length) return toast("Aucun jour de travail trouvé dans ces feuilles", true);
         ev.target.disabled = true;
         try{
-          const prev = await rpc("ech_admin_import", { p_years:years, p_rows:rows, p_apply:false });
-          close(); showImportPreview(years, rows, prev);
+          const prev = await rpc("ech_admin_import", { p_years:years, p_rows:rows, p_marks:marks, p_apply:false });
+          close(); showImportPreview(years, rows, marks, prev);
         }catch(e){ ev.target.disabled = false; toast(e.message, true); }
       };
     });
 }
 
-function showImportPreview(years, rows, prev){
+function showImportPreview(years, rows, marks, prev){
   const ch = prev.changes.filter(c => c.added || c.removed);
   let h = `<h3>Aperçu de l'import ${years.join(" et ")}</h3>
-    <p><b>${prev.days}</b> jours de travail lus · <b>${ch.reduce((a,c) => a + c.added + c.removed, 0)}</b> changements</p>`;
+    <p><b>${prev.days}</b> jours de travail · <b>${prev.vac}</b> jours de vacances · <b>${prev.tele}</b> jours de télétravail<br>
+    <b>${ch.reduce((a,c) => a + c.added + c.removed, 0)}</b> changements de jours de travail</p>`;
   if(prev.missing_exchanges.length){
     h += `<div class="card" style="border-color:#ecc9c4;background:#fdf3f1">
       <b style="color:var(--bad)">⚠ ${prev.missing_exchanges.length} échange(s) fait(s) dans l'app ne sont pas dans le fichier</b>
@@ -789,7 +817,7 @@ function showImportPreview(years, rows, prev){
     el.querySelector("[data-ok]").onclick = async ev => {
       ev.target.disabled = true;
       try{
-        const r = await rpc("ech_admin_import", { p_years:years, p_rows:rows, p_apply:true });
+        const r = await rpc("ech_admin_import", { p_years:years, p_rows:rows, p_marks:marks, p_apply:true });
         close(); ADMIN_LINKS = null;
         await refresh(`Planning importé : ${r.days} jours` + (r.created.length ? ` · nouveaux : ${r.created.join(", ")}` : ""));
       }catch(e){ ev.target.disabled = false; toast(e.message, true); }
