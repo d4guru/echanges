@@ -89,6 +89,11 @@
   .install{background:var(--soft);border-color:#c9d8cd}
   .instx{border:0;background:none;font-size:16px;color:var(--muted);cursor:pointer;padding:4px 6px;align-self:flex-start}
   .steps{padding-left:20px;margin:12px 0} .steps li{margin-bottom:10px;line-height:1.45}
+  .help{margin-left:10px;width:26px;height:26px;border-radius:50%;border:1.5px solid rgba(255,255,255,.6);background:none;color:#fff;font:inherit;font-weight:700;font-size:14px;cursor:pointer;line-height:1}
+  .who{display:flex;align-items:center}
+  .welcome{position:fixed;inset:0;z-index:40;background:var(--bg);overflow:auto;padding:calc(24px + env(safe-area-inset-top)) 18px calc(24px + env(safe-area-inset-bottom))}
+  .welcome-in{max-width:460px;margin:0 auto;text-align:center}
+  .welcome .wt{font-size:24px;text-transform:none;letter-spacing:0;color:var(--brand);margin:14px 0 6px}
   /* Calendrier */
   .cal{overflow:hidden;touch-action:pan-y;user-select:none;-webkit-user-select:none;background:var(--card);border:1px solid var(--line);border-radius:14px}
   .cal-track{display:flex;will-change:transform;backface-visibility:hidden}
@@ -241,6 +246,7 @@ async function boot(){
     S.teamMonth = S.calMonth;
     await loadAll();
     render();
+    maybeShowWelcome();
   }catch(e){
     if(/invalide/i.test(e.message)){ store(STORE_KEY, null); return renderNoLink(true); }
     document.getElementById("app").innerHTML = `<div class="center"><h2>Oups</h2><p>${esc(e.message)}</p><button class="btn" onclick="location.reload()">Réessayer</button></div>`;
@@ -281,10 +287,11 @@ function render(){
   const views = { mine:viewMine, board:viewBoard, plans:viewPlans, hist:viewHist, admin:viewAdmin };
   document.getElementById("app").innerHTML = `
     <header>
-      <div class="top"><h1>Échanges de jours</h1><span class="who">${esc(S.me.name)}</span></div>
+      <div class="top"><h1>Échanges de jours</h1><span class="who">${esc(S.me.name)}<button class="help" id="helpBtn" aria-label="Aide à l'installation">?</button></span></div>
     </header>
     <main>${installBanner()}${views[S.tab]()}</main>
     <nav>${tabs.map(([id,l,ic,n]) => `<button class="${S.tab===id?"on":""}" data-tab="${id}">${ic}${n ? `<span class="badge">${n}</span>` : ""}<span>${l}</span></button>`).join("")}</nav>`;
+  document.getElementById("helpBtn").onclick = openInstallHelp;
   document.querySelectorAll("nav button").forEach(b => b.onclick = () => { S.tab = b.dataset.tab; store("ech_tab", S.tab); render(); window.scrollTo(0,0); });
 }
 
@@ -785,41 +792,76 @@ function installBanner(){
       <button class="instx" id="instX" aria-label="Fermer">✕</button></div>
       <div class="actions"><button class="btn small" id="instBtn">Comment faire ?</button></div></div>`;
 }
+function installSteps(os){
+  if(os === "ios"){
+    const notSafari = isIOS() && /crios|fxios|edgios/i.test(navigator.userAgent);
+    return [
+      notSafari ? "Ouvre ton lien dans <b>Safari</b> : l'installation ne marche pas depuis un autre navigateur." : "Ouvre ton lien dans <b>Safari</b>.",
+      "Touche le bouton <b>Partager</b> (le carré avec une flèche vers le haut), en bas de l'écran.",
+      "Fais défiler et touche <b>« Sur l'écran d'accueil »</b>.",
+      "Touche <b>« Ajouter »</b> en haut à droite.",
+      "Ouvre ensuite toujours l'app depuis l'icône <b>Échanges</b>." ];
+  }
+  return [
+    "Ouvre ton lien dans <b>Chrome</b>.",
+    "Touche le menu <b>⋮</b> en haut à droite.",
+    "Touche <b>« Installer l'application »</b> (ou <b>« Ajouter à l'écran d'accueil »</b>, puis <b>« Installer »</b>).",
+    "Sur Samsung, l'app arrive dans la <b>liste des applications</b> : balaie l'écran vers le haut et cherche <b>Échanges</b>.",
+    "Ouvre ensuite toujours l'app depuis cette icône." ];
+}
+const stepsHtml = os => `<ol class="steps">${installSteps(os).map(t => `<li>${t}</li>`).join("")}</ol>`;
+const detectedOs = () => isIOS() ? "ios" : "android";
+
+// Fenêtre d'aide (bouton « ? » et bandeau) : choix iPhone / Samsung
 async function openInstallHelp(){
-  if(INSTALL_PROMPT){                     // Android/Chrome : installation directe
+  if(INSTALL_PROMPT && !isStandalone()){   // Android/Chrome : installation directe
     INSTALL_PROMPT.prompt();
     try{ await INSTALL_PROMPT.userChoice; }catch(e){}
     INSTALL_PROMPT = null; return;
   }
-  const ios = isIOS(), notSafari = ios && /crios|fxios|edgios/i.test(navigator.userAgent);
-  const steps = ios ? [
-      notSafari ? "Ouvre ce lien dans <b>Safari</b> (l'installation ne marche pas depuis un autre navigateur)." : "Tu es bien dans <b>Safari</b>.",
-      "Touche le bouton <b>Partager</b> (le carré avec une flèche vers le haut), en bas de l'écran.",
-      "Fais défiler et touche <b>« Sur l'écran d'accueil »</b>.",
-      "Touche <b>« Ajouter »</b> en haut à droite.",
-      "Ouvre ensuite l'app depuis l'icône <b>Échanges</b>." ]
-    : [
-      "Ouvre ce lien dans <b>Chrome</b>.",
-      "Touche le menu <b>⋮</b> en haut à droite.",
-      "Touche <b>« Installer l'application »</b> (ou <b>« Ajouter à l'écran d'accueil »</b> puis <b>« Installer »</b>).",
-      "Sur Samsung, l'app arrive dans la <b>liste des applications</b> : balaie l'écran vers le haut et cherche <b>Échanges</b>.",
-      "Ouvre ensuite toujours l'app depuis cette icône." ];
-  modal(`<h3>Installer sur ${ios ? "iPhone" : "Samsung / Android"}</h3>
-    <ol class="steps">${steps.map(t => `<li>${t}</li>`).join("")}</ol>
+  let os = detectedOs();
+  modal(`<h3>Installer l'app</h3>
+    <div class="seg" style="margin-top:8px"><button data-os="ios">iPhone</button><button data-os="android">Samsung / Android</button></div>
+    <div id="helpSteps"></div>
     <div class="actions" style="justify-content:flex-end"><button class="btn sec" data-x>Fermer</button></div>`,
-    (el, close) => { el.querySelector("[data-x]").onclick = close; });
+    (el, close) => {
+      const show = () => {
+        el.querySelectorAll("[data-os]").forEach(b => b.classList.toggle("on", b.dataset.os === os));
+        el.querySelector("#helpSteps").innerHTML = stepsHtml(os);
+      };
+      el.querySelectorAll("[data-os]").forEach(b => b.onclick = () => { os = b.dataset.os; show(); });
+      el.querySelector("[data-x]").onclick = close;
+      show();
+    });
 }
 
-// Message d'invitation : lien + installation iPhone / Samsung
+// Écran d'accueil à la première ouverture dans le navigateur d'un téléphone
+function maybeShowWelcome(){
+  if(isStandalone() || store("install_seen") === "1" || !(isIOS() || isAndroid())) return;
+  const os = detectedOs();
+  const ov = document.createElement("div");
+  ov.className = "welcome";
+  ov.innerHTML = `<div class="welcome-in">
+      <img src="icon-192.png" alt="" width="72" height="72" style="border-radius:18px">
+      <h2 class="wt">Bienvenue${S.me ? ", " + esc(S.me.name) : ""} !</h2>
+      <p>Installe l'app <b>Échanges</b> sur ton ${os === "ios" ? "iPhone" : "téléphone"} pour l'ouvrir en plein écran, comme une vraie app.</p>
+      <div class="card" style="text-align:left">${stepsHtml(os)}</div>
+      ${INSTALL_PROMPT ? `<button class="btn" id="wInstall" style="width:100%;margin-bottom:8px">Installer maintenant</button>` : ""}
+      <button class="btn sec" id="wLater" style="width:100%">Plus tard</button>
+    </div>`;
+  document.body.appendChild(ov);
+  const done = () => { store("install_seen", "1"); ov.remove(); };
+  ov.querySelector("#wLater").onclick = done;
+  const wi = ov.querySelector("#wInstall");
+  if(wi) wi.onclick = async () => { INSTALL_PROMPT.prompt(); try{ await INSTALL_PROMPT.userChoice; }catch(e){} INSTALL_PROMPT = null; done(); };
+}
+
+// Message d'invitation : lien + renvoi vers l'aide dans l'app
 function inviteMessage(name, link){
   return `Salut ${name} ! Voici ton lien personnel pour l'app Échanges (ne le partage pas) :
 ${link}
 
-📱 iPhone : ouvre le lien dans Safari → bouton Partager (carré avec une flèche) → « Sur l'écran d'accueil » → « Ajouter ».
-
-📱 Samsung / Android : ouvre le lien dans Chrome → menu ⋮ → « Installer l'application » (ou « Ajouter à l'écran d'accueil », puis « Installer »). L'app se trouve ensuite dans la liste des applications (balaie l'écran vers le haut).
-
-Ensuite, ouvre toujours l'app depuis l'icône « Échanges ».`;
+Ouvre-le sur ton téléphone, l'app t'explique comment l'installer.`;
 }
 
 // ===== Import du planning Excel =====
