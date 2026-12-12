@@ -110,8 +110,32 @@
   .cd{position:relative;aspect-ratio:1/1;border-radius:10px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:15px;cursor:pointer;background:#f7f6f1}
   .cd.empty{background:none;cursor:default}
   .cd.other{opacity:.38}
-  .vacrow{border-left:4px solid #9cc9ea}
-  .vacmonth{font-weight:700;color:var(--brand);margin:14px 4px 6px;font-size:14px}
+  /* Écran Vacances */
+  .vac-hero{background:linear-gradient(135deg,#2f7fb8,#5aa9e6);color:#fff;border-radius:16px;padding:18px 18px 16px;margin:4px 0 18px;box-shadow:0 6px 18px rgba(47,127,184,.25)}
+  .vac-hero-l{font-size:13px;font-weight:600;opacity:.9;text-transform:uppercase;letter-spacing:.5px}
+  .vac-hero-big{font-size:30px;font-weight:800;line-height:1.15;margin:4px 0 6px}
+  .vac-hero-s{font-size:15px;opacity:.95}
+  .vac-year{display:flex;align-items:baseline;justify-content:space-between;margin:18px 4px 8px}
+  .vac-year span:first-child{font-size:20px;font-weight:800;color:var(--brand)}
+  .vac-strip{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 12px 8px;margin-bottom:10px}
+  .vac-bar{position:relative;height:14px;border-radius:7px;background:#eef1ee}
+  .vac-bar i{position:absolute;top:0;bottom:0;background:#5aa9e6;border-radius:7px}
+  .vac-today{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--ink);border-radius:1px}
+  .vac-months{display:flex;justify-content:space-between;margin-top:6px}
+  .vac-months span{flex:1;text-align:center;font-size:10px;font-weight:700;color:var(--muted)}
+  .vac-card{display:flex;align-items:center;gap:14px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:8px}
+  .vac-card.now{border-color:#5aa9e6;box-shadow:0 0 0 1px #5aa9e6 inset}
+  .vac-tile{flex:0 0 52px;height:56px;border-radius:12px;background:#d6ebfa;color:#1d5f8f;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1}
+  .vac-tile b{font-size:22px;font-weight:800}
+  .vac-tile span{font-size:11px;font-weight:700;text-transform:uppercase;margin-top:3px}
+  .vac-mid{flex:1;min-width:0}
+  .vac-range{font-weight:650;font-size:15px;line-height:1.3}
+  .vac-now{color:#2f7fb8;font-weight:650}
+  .vac-n{text-align:center;line-height:1;color:#1d5f8f}
+  .vac-n b{display:block;font-size:22px;font-weight:800}
+  .vac-n span{font-size:11px;color:var(--muted)}
+  .vac-empty{text-align:center;padding:40px 20px;color:var(--muted)}
+  .vac-emoji{font-size:42px;margin-bottom:8px}
   .cd.other.past{opacity:.25}
   .cd small{font-size:9px;line-height:1;opacity:.85;margin-top:1px}
   .cd.work{background:var(--brand2);color:#fff;font-weight:650}
@@ -463,13 +487,52 @@ function vacPeriods(){
   return out.filter(p => p.to >= S.me.today).sort((x, y) => x.from.localeCompare(y.from) || x.name.localeCompare(y.name));
 }
 function vacHtml(){
-  const all = vacPeriods();
-  const mine = all.filter(p => p.id === S.me.id);
-  const item = p => `<div class="card vacrow"><div class="row">
-      <div><div class="date">${p.id === S.me.id ? "Toi" : esc(p.name)}</div>
-        <div class="sub">${p.from === p.to ? cap(fmtLong(p.from)) : `du ${fmtShort(p.from)} au ${fmtShort(p.to)}`}</div></div>
-      <span class="tag vac">${p.n} jour${p.n > 1 ? "s" : ""}</span></div></div>`;
-  return `<h2>Mes vacances</h2>` + (mine.length ? mine.map(item).join("") : `<div class="empty">Aucunes vacances à venir.</div>`);
+  const mine = vacPeriods().filter(p => p.id === S.me.id);
+  if(!mine.length) return `<div class="vac-empty"><div class="vac-emoji">🏖️</div><b>Aucunes vacances à venir</b><div class="sub">Elles apparaîtront ici après le prochain import du planning.</div></div>`;
+  const t = S.me.today;
+  const daysBetween = (x, y) => Math.round((parse(y) - parse(x)) / 864e5);
+  const wd = d => parse(d).toLocaleDateString("fr-CH", { weekday:"long" });
+  const mon = d => parse(d).toLocaleDateString("fr-CH", { month:"long" });
+  // « Du samedi 2 au jeudi 7 janvier » / « Du lundi 28 décembre au dimanche 3 janvier »
+  const range = p => {
+    if(p.from === p.to) return `${cap(wd(p.from))} ${+p.from.slice(8)} ${mon(p.from)}`;
+    const sameMonth = p.from.slice(0,7) === p.to.slice(0,7);
+    return `Du ${wd(p.from)} ${+p.from.slice(8)}${sameMonth ? "" : " " + mon(p.from)} au ${wd(p.to)} ${+p.to.slice(8)} ${mon(p.to)}`;
+  };
+  const when = p => {
+    if(p.from <= t) return `<span class="vac-now">En cours · jusqu'au ${fmtShort(p.to)}</span>`;
+    const n = daysBetween(t, p.from);
+    return n === 1 ? "Demain" : n < 14 ? `Dans ${n} jours` : n < 60 ? `Dans ${Math.round(n / 7)} semaines` : `Dans ${Math.round(n / 30)} mois`;
+  };
+
+  // En-tête : prochaines vacances
+  const next = mine[0];
+  let h = `<div class="vac-hero">
+      <div class="vac-hero-l">${next.from <= t ? "Tu es en vacances 🌴" : "Prochaines vacances"}</div>
+      <div class="vac-hero-big">${next.from <= t ? `jusqu'au ${fmtShort(next.to)}` : (() => { const n = daysBetween(t, next.from); return n === 1 ? "demain" : `dans ${n} jours`; })()}</div>
+      <div class="vac-hero-s">${range(next)}</div>
+    </div>`;
+
+  // Par année : frise des 12 mois + total, puis les périodes
+  const years = [...new Set(mine.map(p => p.from.slice(0,4)))];
+  for(const y of years){
+    const ps = mine.filter(p => p.from.slice(0,4) === y);
+    const total = ps.reduce((a, p) => a + p.n, 0);
+    const len = (+y % 4 === 0) ? 366 : 365;
+    const pos = d => Math.max(0, Math.min(100, daysBetween(`${y}-01-01`, d) / len * 100));
+    h += `<div class="vac-year"><span>${y}</span><span class="sub">${total} jour${total > 1 ? "s" : ""} de vacances</span></div>
+      <div class="vac-strip">
+        <div class="vac-bar">${ps.map(p => `<i style="left:${pos(p.from)}%;width:${Math.max(1.2, pos(addDays(p.to, 1)) - pos(p.from))}%"></i>`).join("")}
+          ${y === t.slice(0,4) ? `<b class="vac-today" style="left:${pos(t)}%"></b>` : ""}</div>
+        <div class="vac-months">${"JFMAMJJASOND".split("").map(c => `<span>${c}</span>`).join("")}</div>
+      </div>`;
+    h += ps.map(p => `<div class="vac-card ${p.from <= t ? "now" : ""}">
+        <div class="vac-tile"><b>${+p.from.slice(8)}</b><span>${parse(p.from).toLocaleDateString("fr-CH", { month:"short" }).replace(".", "")}</span></div>
+        <div class="vac-mid"><div class="vac-range">${range(p)}</div><div class="sub">${when(p)}</div></div>
+        <div class="vac-n"><b>${p.n}</b><span>jour${p.n > 1 ? "s" : ""}</span></div>
+      </div>`).join("");
+  }
+  return h;
 }
 
 // ===== Vue année =====
