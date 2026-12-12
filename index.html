@@ -109,6 +109,8 @@
   .cw{text-align:center;font-size:11px;font-weight:700;color:var(--muted);padding:2px 0 4px}
   .cd{position:relative;aspect-ratio:1/1;border-radius:10px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:15px;cursor:pointer;background:#f7f6f1}
   .cd.empty{background:none;cursor:default}
+  .cd.other{opacity:.38}
+  .cd.other.past{opacity:.25}
   .cd small{font-size:9px;line-height:1;opacity:.85;margin-top:1px}
   .cd.work{background:var(--brand2);color:#fff;font-weight:650}
   .cd.mine{background:var(--accent);color:#fff;font-weight:650}
@@ -476,10 +478,12 @@ function calPanel(m, team){
   const othersOn = new Set(othersOffers().map(o => o.day));
   const plans = team ? {} : goodPlans();
   let cells = "";
-  for(let i=0;i<lead;i++) cells += `<div class="cd empty"></div>`;
-  for(let n=1;n<=nDays;n++){
-    const d = `${m.slice(0,8)}${pad(n)}`;
+  // 6 semaines complètes : les cases vides affichent les jours du mois d'avant et d'après
+  const start = addDays(m, -lead);
+  for(let i=0;i<42;i++){
+    const d = addDays(start, i), n = +d.slice(8,10);
     const cls = ["cd"];
+    if(d.slice(0,7) !== m.slice(0,7)) cls.push("other");
     if(d < S.me.today) cls.push("past");
     if(d === S.me.today) cls.push("today");
     if(team){
@@ -495,7 +499,6 @@ function calPanel(m, team){
     const half = works(S.me.id, d) ? halfLabel(S.me.id, d) : "";
     cells += `<div class="${cls.join(" ")}" data-day="${d}">${plans[d] ? `<b class="star ${plans[d].type}">${planIcon(plans[d])}</b>` : ""}<span>${n}</span>${half ? `<small>${half === "matin" ? "AM" : "PM"}</small>` : ""}${othersOn.has(d) && d >= S.me.today ? `<b class="dot"></b>` : ""}</div>`;
   }
-  for(let i=lead+nDays;i<42;i++) cells += `<div class="cd empty"></div>`;
   return `<div class="cal-panel">
     <button class="cal-title" data-pick>${fmtMonth(m)}</button>
     <div class="cal-grid">${["L","M","M","J","V","S","D"].map(x => `<div class="cw">${x}</div>`).join("")}${cells}</div>
