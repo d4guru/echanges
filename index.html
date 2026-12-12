@@ -110,6 +110,8 @@
   .cd{position:relative;aspect-ratio:1/1;border-radius:10px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:15px;cursor:pointer;background:#f7f6f1}
   .cd.empty{background:none;cursor:default}
   .cd.other{opacity:.38}
+  .vacrow{border-left:4px solid #9cc9ea}
+  .vacmonth{font-weight:700;color:var(--brand);margin:14px 4px 6px;font-size:14px}
   .cd.other.past{opacity:.25}
   .cd small{font-size:9px;line-height:1;opacity:.85;margin-top:1px}
   .cd.work{background:var(--brand2);color:#fff;font-weight:650}
@@ -245,7 +247,7 @@ async function boot(){
     S.calMonth = S.me.today.slice(0,8) + "01";
     // Reprend le dernier onglet et la dernière vue du calendrier
     S.tab = store("ech_tab") || "mine";
-    S.calView = store("ech_view") === "year" ? "year" : "month";
+    S.calView = ["year","vac"].includes(store("ech_view")) ? store("ech_view") : "month";
     S.teamMonth = S.calMonth;
     await loadAll();
     render();
@@ -348,7 +350,12 @@ function viewMine(){
   }
 
   h += `<div class="row" style="margin:20px 4px 8px"><h2 style="margin:0">Mon calendrier</h2>
-    <div class="seg"><button class="${S.calView !== "year" ? "on" : ""}" data-view="month">Mois</button><button class="${S.calView === "year" ? "on" : ""}" data-view="year">Année</button></div></div>`;
+    <div class="seg"><button class="${S.calView === "month" ? "on" : ""}" data-view="month">Mois</button><button class="${S.calView === "year" ? "on" : ""}" data-view="year">Année</button><button class="${S.calView === "vac" ? "on" : ""}" data-view="vac">Vacances</button></div></div>`;
+  if(S.calView === "vac"){
+    h += vacHtml();
+    setTimeout(() => { bindMine(); document.querySelectorAll("[data-view]").forEach(b => b.onclick = () => { S.calView = b.dataset.view; store("ech_view", S.calView); render(); }); });
+    return h;
+  }
   h += (S.calView === "year" ? yearHtml() : calHtml("calMonth", false)) + `
     <div class="cal-legend">
       <span><i class="lg work"></i>Je travaille</span>
@@ -432,6 +439,45 @@ function plansHtml(all){
       <div style="text-align:right"><div class="big">${p.len}</div><div class="sub">jours libres</div>
       ${myOfferOn(d) ? `<span class="tag orange">En bourse</span>` : ""}</div></div></div>`).join("");
   if(list.length > shown.length) h += `<div style="text-align:center"><button class="btn sec small" id="morePlans">Voir les ${list.length} bons plans</button></div>`;
+  return h;
+}
+
+// ===== Vue vacances : toutes les périodes à venir sur un écran =====
+function vacPeriods(){
+  const byEmp = {};
+  for(const d in (S.marks || {})) for(const id in S.marks[d]) if(S.marks[d][id] === "vac" && S.employees[id]) (byEmp[id] ||= []).push(d);
+  const out = [];
+  for(const id in byEmp){
+    const days = byEmp[id].sort();
+    let a = days[0], b = days[0], n = 1;
+    const flush = () => out.push({ id:+id, name:S.employees[id], from:a, to:b, n });
+    for(let i = 1; i < days.length; i++){
+      const d = days[i];
+      // Même période si l'écart ne contient aucun jour travaillé (ex. un dimanche entre deux semaines)
+      let gapOk = true;
+      for(let x = addDays(b, 1); x < d; x = addDays(x, 1)) if(works(+id, x) || (Math.round((parse(d) - parse(b)) / 864e5) > 4)){ gapOk = false; break; }
+      if(gapOk){ b = d; n++; } else { flush(); a = b = d; n = 1; }
+    }
+    flush();
+  }
+  return out.filter(p => p.to >= S.me.today).sort((x, y) => x.from.localeCompare(y.from) || x.name.localeCompare(y.name));
+}
+function vacHtml(){
+  const all = vacPeriods();
+  const mine = all.filter(p => p.id === S.me.id), team = all.filter(p => p.id !== S.me.id);
+  const item = p => `<div class="card vacrow"><div class="row">
+      <div><div class="date">${p.id === S.me.id ? "Toi" : esc(p.name)}</div>
+        <div class="sub">${p.from === p.to ? cap(fmtLong(p.from)) : `du ${fmtShort(p.from)} au ${fmtShort(p.to)}`}</div></div>
+      <span class="tag vac">${p.n} jour${p.n > 1 ? "s" : ""}</span></div></div>`;
+  let h = `<h2>Mes vacances</h2>` + (mine.length ? mine.map(item).join("") : `<div class="empty">Aucunes vacances à venir.</div>`);
+  h += `<h2>Vacances de l'équipe</h2>`;
+  if(!team.length) return h + `<div class="empty">Aucunes vacances à venir.</div>`;
+  let month = "";
+  for(const p of team){
+    const m = fmtMonth(p.from.slice(0,8) + "01");
+    if(m !== month){ month = m; h += `<div class="vacmonth">${m}</div>`; }
+    h += item(p);
+  }
   return h;
 }
 
