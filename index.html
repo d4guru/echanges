@@ -120,6 +120,7 @@
   .ydays i.tele{background:#8b5cc7;color:#fff}
   .lg.vac{background:#d6ebfa;box-shadow:0 0 0 1px #9cc9ea inset} .lg.tele{background:#8b5cc7}
   .tag.vac{background:#d6ebfa;color:#1d5f8f} .tag.tele{background:#ece3f7;color:#6b3fa8}
+  .chip.freechip{background:#fff;border-style:dashed;color:var(--muted)}
   .chip.vacchip{background:#eaf4fc;border-color:#cfe4f5;color:#1d5f8f}
   .cd .star{position:absolute;top:2px;left:5px;font-size:11px;color:#f2b300;text-shadow:0 0 2px rgba(0,0,0,.35)}
   .star-lg{color:#f2b300;font-size:14px}
@@ -500,7 +501,8 @@ function calPanel(m, team){
 
 function bindCal(key, team){
   const cal = document.getElementById("cal"), track = document.getElementById("calTrack");
-  if(!cal) return;
+  if(!cal || cal.dataset.bound) return;   // déjà branché (évite les doubles ouvertures)
+  cal.dataset.bound = "1";
   let x0 = null, y0 = 0, t0 = 0, dx = 0, mode = null, busy = false, moved = false;
   const W = () => cal.clientWidth;
   const setX = (px, anim) => {
@@ -640,6 +642,11 @@ function openDay(d, sheet){
   if(markOf(S.me.id, d) === "tele") h += `<p><span class="tag tele">Télétravail</span></p>`;
   const onVac = Object.entries((S.marks || {})[d] || {}).filter(([id, k]) => k === "vac" && +id !== S.me.id && S.employees[id]).map(([id]) => S.employees[id]).sort();
   h += `<label>Qui travaille</label>${whoWorks(d)}`;
+  // Ceux qui ne travaillent pas (ni en vacances) : candidats pour reprendre le jour
+  const free = Object.keys(S.employees).map(Number)
+    .filter(id => !works(id, d) && markOf(id, d) !== "vac")
+    .map(id => id === S.me.id ? "Toi" : S.employees[id]).sort((a, b) => a === "Toi" ? -1 : b === "Toi" ? 1 : a.localeCompare(b));
+  if(free.length) h += `<label>Ne travaillent pas</label><div class="chips">${free.map(n => `<span class="chip freechip">${esc(n)}</span>`).join("")}</div>`;
   if(onVac.length) h += `<label>En vacances</label><div class="chips">${onVac.map(n => `<span class="chip vacchip">${esc(n)}</span>`).join("")}</div>`;
   h += `
     <div class="actions" style="justify-content:flex-end;margin-top:16px"><button class="btn sec" data-x>Fermer</button></div>`;
