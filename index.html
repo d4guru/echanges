@@ -247,6 +247,7 @@ async function boot(){
     await loadAll();
     render();
     maybeShowWelcome();
+    initPush();
   }catch(e){
     if(/invalide/i.test(e.message)){ store(STORE_KEY, null); return renderNoLink(true); }
     document.getElementById("app").innerHTML = `<div class="center"><h2>Oups</h2><p>${esc(e.message)}</p><button class="btn" onclick="location.reload()">Réessayer</button></div>`;
@@ -289,7 +290,7 @@ function render(){
     <header>
       <div class="top"><h1>Échanges de jours</h1><span class="who">${esc(S.me.name)}<button class="help" id="helpBtn" aria-label="Aide à l'installation">?</button></span></div>
     </header>
-    <main>${installBanner()}${views[S.tab]()}</main>
+    <main>${installBanner()}${S.tab === "mine" ? notifBanner() : ""}${views[S.tab]()}</main>
     <nav>${tabs.map(([id,l,ic,n]) => `<button class="${S.tab===id?"on":""}" data-tab="${id}">${ic}${n ? `<span class="badge">${n}</span>` : ""}<span>${l}</span></button>`).join("")}</nav>`;
   document.getElementById("helpBtn").onclick = openInstallHelp;
   document.querySelectorAll("nav button").forEach(b => b.onclick = () => { S.tab = b.dataset.tab; store("ech_tab", S.tab); render(); window.scrollTo(0,0); });
@@ -772,6 +773,54 @@ function viewAdmin(){
     }));
   });
   return h;
+}
+
+// ===== Notifications =====
+const VAPID_PUBLIC = "BOyT6rKLK_ENRna76m1MMIWzFgZppI1dvoLDuvjb9DjIEzqOqyN1BPakf6J6LLX0VXNvMbxjhs6lgwrGucBGxNM";
+const b64ToBytes = b => { const p = "=".repeat((4 - b.length % 4) % 4); const r = atob((b + p).replace(/-/g, "+").replace(/_/g, "/")); return Uint8Array.from(r, c => c.charCodeAt(0)); };
+const pushSupported = () => location.protocol === "https:" && "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+// État : "unsupported" | "ios-install" | "denied" | "off" | "on"
+async function initPush(){
+  if(isIOS() && !isStandalone()) S.pushState = "ios-install";       // iPhone : uniquement depuis l'app installée
+  else if(!pushSupported()) S.pushState = "unsupported";
+  else if(Notification.permission === "denied") S.pushState = "denied";
+  else {
+    try{
+      const reg = await navigator.serviceWorker.ready;
+      const sub = await reg.pushManager.getSubscription();
+      if(sub && Notification.permission === "granted"){
+        S.pushState = "on";
+        rpc("ech_push_subscribe", { p_sub: sub.toJSON() }).catch(() => {});   // garde l'abonnement à jour
+      } else S.pushState = "off";
+    }catch(e){ S.pushState = "unsupported"; }
+  }
+  if(S.tab === "mine") render();
+}
+async function enablePush(btn){
+  if(btn) btn.disabled = true;
+  try{
+    const perm = await Notification.requestPermission();
+    if(perm !== "granted"){ S.pushState = perm === "denied" ? "denied" : "off"; render(); return; }
+    const reg = await navigator.serviceWorker.ready;
+    const sub = await reg.pushManager.getSubscription() || await reg.pushManager.subscribe({ userVisibleOnly:true, applicationServerKey: b64ToBytes(VAPID_PUBLIC) });
+    await rpc("ech_push_subscribe", { p_sub: sub.toJSON() });
+    S.pushState = "on"; render(); toast("Notifications activées 🔔");
+  }catch(e){ if(btn) btn.disabled = false; toast("Impossible d'activer les notifications", true); }
+}
+function notifBanner(){
+  const st = S.pushState;
+  if(!st || st === "on" || st === "unsupported" || st === "ios-install" || store("notif_hide") === "1") return "";
+  setTimeout(() => {
+    const b = document.getElementById("notifBtn"); if(b) b.onclick = () => enablePush(b);
+    const x = document.getElementById("notifX"); if(x) x.onclick = () => { store("notif_hide", "1"); render(); };
+  });
+  if(st === "denied") return `<div class="card install"><div class="row">
+      <div><b>🔕 Notifications bloquées</b><div class="sub">Pour les recevoir, autorise les notifications pour cette app dans les réglages du téléphone.</div></div>
+      <button class="instx" id="notifX" aria-label="Fermer">✕</button></div></div>`;
+  return `<div class="card install"><div class="row">
+      <div><b>🔔 Active les notifications</b><div class="sub">Pour être prévenu quand on te fait une proposition, et quand la tienne est acceptée ou refusée.</div></div>
+      <button class="instx" id="notifX" aria-label="Fermer">✕</button></div>
+      <div class="actions"><button class="btn small" id="notifBtn">Activer les notifications</button></div></div>`;
 }
 
 // ===== Aide à l'installation =====
