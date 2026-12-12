@@ -385,6 +385,9 @@ function goodPlans(){
   const plans = {};
   for(const d of myDays(S.me.today)){
     if(dow(d) === 6 || dow(d) === 0) continue;                       // pas les samedis
+    // La veille et le lendemain doivent être libres, et le lendemain ne doit pas être un dimanche
+    const prev = addDays(d, -1), next = addDays(d, 1);
+    if(prev < lo || next > hi || !off(prev) || !off(next) || dow(next) === 0) continue;
     // Série de jours libres autour du jour, s'il était repris
     let a = d, b = d;
     while(true){ const p = addDays(a, -1); if(p < lo || !off(p)) break; a = p; }
@@ -418,7 +421,7 @@ function plansHtml(all){
   const plans = goodPlans();
   const rank = p => p.type === "semaine" ? 0 : 1;
   const list = Object.entries(plans).sort((x, y) => rank(x[1]) - rank(y[1]) || x[0].localeCompare(y[0]));
-  let h = `<h2>Bons plans</h2><p class="hint"><b>★ Semaine libre</b> : ton seul jour de travail de la semaine.<br><b>☆ Week-end prolongé</b> : au moins ${WE_MIN} jours libres avec le week-end.<br>Sans les samedis ni les jours collés à tes vacances.</p>`;
+  let h = `<h2>Bons plans</h2><p class="hint"><b>★ Semaine libre</b> : ton seul jour de travail de la semaine.<br><b>☆ Week-end prolongé</b> : au moins ${WE_MIN} jours libres avec le week-end.<br>Toujours avec la veille et le lendemain libres, sans les samedis ni les jours collés à tes vacances.</p>`;
   if(!list.length) return h + `<div class="empty">Aucun bon plan pour le moment.</div>`;
   const shown = all || S.plansAll ? list : list.slice(0, 8);
   h += shown.map(([d, p]) => `<div class="card plan" data-plan="${d}"><div class="row">
