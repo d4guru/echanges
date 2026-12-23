@@ -110,6 +110,13 @@
   .cd{position:relative;aspect-ratio:1/1;border-radius:10px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:15px;cursor:pointer;background:#f7f6f1}
   .cd.empty{background:none;cursor:default}
   .cd.other{opacity:.38}
+  .cal-title.nochev:after{display:none}
+  .cd.pickable{background:var(--brand2);color:#fff;font-weight:650}
+  .cd.picked{background:#173d27;color:#fff;font-weight:800;box-shadow:0 0 0 3px #f2b300 inset}
+  .cd.picked small{font-size:11px;color:#f2b300}
+  .cd.offerday{background:var(--accent);color:#fff;font-weight:700;cursor:default}
+  .cd.nopick{cursor:default;color:#b4b8b5}
+  .lg.picked{background:#173d27;box-shadow:0 0 0 2px #f2b300 inset}
   /* Écran Vacances */
   .vac-hero{background:linear-gradient(135deg,#2f7fb8,#5aa9e6);color:#fff;border-radius:16px;padding:18px 18px 16px;margin:4px 0 18px;box-shadow:0 6px 18px rgba(47,127,184,.25)}
   .vac-hero-l{font-size:13px;font-weight:600;opacity:.9;text-transform:uppercase;letter-spacing:.5px}
@@ -358,11 +365,7 @@ function viewMine(){
           <button class="btn danger small" data-cancel-offer="${o.id}">Retirer</button></div>
         ${o.note ? `<div class="note">« ${esc(o.note)} »</div>` : ""}
         ${o.proposals.length ? o.proposals.map(p => `
-          <div class="prop">
-            <div><b>${esc(p.name)}</b> ${p.give_day ? `te propose son <b>${fmtShort(p.give_day)}</b> en échange` : `prend ton jour <b>sans contrepartie</b>`}</div>
-            ${p.note ? `<div class="note">« ${esc(p.note)} »</div>` : ""}
-            <div class="actions"><button class="btn small" data-accept="${p.id}">Accepter</button><button class="btn sec small" data-refuse="${p.id}">Refuser</button></div>
-          </div>`).join("") : `<div class="sub" style="margin-top:8px">Pas encore de proposition.</div>`}
+          ${propHtml(p)}`).join("") : `<div class="sub" style="margin-top:8px">Pas encore de proposition.</div>`}
       </div>`).join("");
   }
 
@@ -371,7 +374,7 @@ function viewMine(){
     h += sent.map(({o,p}) => `
       <div class="card"><div class="row">
         <div><div><b>${esc(o.name)}</b> — ${fmtShort(o.day)}</div>
-          <div class="sub">${p.give_day ? `contre ton ${fmtShort(p.give_day)}` : "sans contrepartie"} · en attente</div></div>
+          <div class="sub">${p.with_days ? `contre ton ${(p.give_days || []).map(fmtShort).join(" ou ")}` : "sans contrepartie"} · en attente</div></div>
         <button class="btn danger small" data-cancel-prop="${p.id}">Annuler</button></div></div>`).join("");
   }
 
@@ -728,11 +731,7 @@ function openDay(d, sheet){
   if(mine){
     h += `<p class="sub">Tu as mis ce jour en bourse${acc(mine.accept)}</p>`;
     h += mine.proposals.length ? mine.proposals.map(p => `
-      <div class="prop">
-        <div><b>${esc(p.name)}</b> ${p.give_day ? `te propose son <b>${fmtShort(p.give_day)}</b> en échange` : `prend ton jour <b>sans contrepartie</b>`}</div>
-        ${p.note ? `<div class="note">« ${esc(p.note)} »</div>` : ""}
-        <div class="actions"><button class="btn small" data-accept="${p.id}">Accepter</button><button class="btn sec small" data-refuse="${p.id}">Refuser</button></div>
-      </div>`).join("") : `<p class="sub">Pas encore de proposition.</p>`;
+      ${propHtml(p)}`).join("") : `<p class="sub">Pas encore de proposition.</p>`;
     h += `<div class="actions"><button class="btn danger small" data-cancel-offer="${mine.id}">Retirer de la bourse</button></div>`;
   }
   if(!past) others.forEach(o => {
@@ -761,7 +760,7 @@ function openDay(d, sheet){
   modal(h, (el, close) => {
     el.querySelector("[data-x]").onclick = close;
     el.querySelectorAll("[data-refuse]").forEach(b => b.onclick = () => { close(); act(b, () => rpc("ech_respond", { p_prop:+b.dataset.refuse, p_accept:false }), "Proposition refusée"); });
-    el.querySelectorAll("[data-accept]").forEach(b => b.onclick = () => { close(); confirmBox("Confirmer l'échange ?", "Le planning sera modifié tout de suite.", () => act(b, () => rpc("ech_respond", { p_prop:+b.dataset.accept, p_accept:true }), "Échange confirmé ✔")); });
+    el.querySelectorAll("[data-accept]").forEach(b => b.onclick = () => { close(); acceptProp(b); });
     el.querySelectorAll("[data-cancel-offer]").forEach(b => b.onclick = () => { close(); act(b, () => rpc("ech_cancel_offer", { p_offer:+b.dataset.cancelOffer }), "Annonce retirée"); });
     el.querySelectorAll("[data-take]").forEach(b => b.onclick = () => { close(); openTakeModal(S.board.offers.find(x => x.id === +b.dataset.take)); });
     el.querySelectorAll("[data-offer]").forEach(b => b.onclick = () => { close(); openOfferModal(b.dataset.offer); });
@@ -773,7 +772,7 @@ function bindMine(){
   document.querySelectorAll("[data-cancel-offer]").forEach(b => b.onclick = () => act(b, () => rpc("ech_cancel_offer", { p_offer:+b.dataset.cancelOffer }), "Annonce retirée"));
   document.querySelectorAll("[data-cancel-prop]").forEach(b => b.onclick = () => act(b, () => rpc("ech_cancel_proposal", { p_prop:+b.dataset.cancelProp }), "Proposition annulée"));
   document.querySelectorAll("[data-refuse]").forEach(b => b.onclick = () => act(b, () => rpc("ech_respond", { p_prop:+b.dataset.refuse, p_accept:false }), "Proposition refusée"));
-  document.querySelectorAll("[data-accept]").forEach(b => b.onclick = () => confirmBox("Confirmer l'échange ?", "Le planning sera modifié tout de suite.", () => act(b, () => rpc("ech_respond", { p_prop:+b.dataset.accept, p_accept:true }), "Échange confirmé ✔")));
+  document.querySelectorAll("[data-accept]").forEach(b => b.onclick = () => acceptProp(b));
   const more = document.getElementById("more"); if(more) more.onclick = () => { S.mineLimit += 60; render(); };
 }
 
@@ -1181,26 +1180,125 @@ function openOfferModal(day){
     });
 }
 
+// Proposition reçue : un bouton par jour proposé
+function propHtml(p){
+  const days = p.give_days || [];
+  let txt, btns;
+  if(!p.with_days){
+    txt = `<b>${esc(p.name)}</b> prend ton jour <b>sans contrepartie</b>`;
+    btns = `<button class="btn small" data-accept="${p.id}">Accepter</button>`;
+  } else if(days.length === 1){
+    txt = `<b>${esc(p.name)}</b> te propose son <b>${fmtShort(days[0])}</b> en échange`;
+    btns = `<button class="btn small" data-accept="${p.id}" data-day="${days[0]}">Accepter</button>`;
+  } else {
+    txt = `<b>${esc(p.name)}</b> prend ton jour et te propose <b>un de ces ${days.length} jours</b> en échange :`;
+    btns = days.map(d => `<button class="btn small" data-accept="${p.id}" data-day="${d}">Je reprends le ${fmtShort(d)}</button>`).join("");
+  }
+  return `<div class="prop"><div>${txt}</div>
+    ${p.note ? `<div class="note">« ${esc(p.note)} »</div>` : ""}
+    <div class="actions">${btns}<button class="btn sec small" data-refuse="${p.id}">Refuser</button></div></div>`;
+}
+function acceptProp(b){
+  const day = b.dataset.day || null;
+  confirmBox(day ? `Reprendre le ${fmtLong(day)} ?` : "Confirmer l'échange ?", "Le planning sera modifié tout de suite.",
+    () => act(b, () => rpc("ech_respond", { p_prop:+b.dataset.accept, p_accept:true, p_give_day:day }), "Échange confirmé ✔"));
+}
+
+// « Je prends ce jour » : calendrier pour choisir un ou plusieurs de mes jours à proposer en échange
 function openTakeModal(o){
-  const choices = takeChoices(o);
+  const cands = new Set(o.accept === "cession" ? [] : swapCandidates(o));
+  const allowNone = o.accept !== "echange";
+  const sel = new Set();
+  const firstCand = [...cands].sort()[0];
+  let pm = (firstCand || o.day).slice(0,8) + "01";
+  const panel = m => {
+    const first = parse(m), lead = (first.getDay()+6)%7, start = addDays(m, -lead);
+    let cells = "";
+    for(let i = 0; i < 42; i++){
+      const d = addDays(start, i), cls = ["cd"];
+      if(d.slice(0,7) !== m.slice(0,7)) cls.push("other");
+      if(d === o.day) cls.push("offerday");
+      else if(cands.has(d)) cls.push(sel.has(d) ? "picked" : "pickable");
+      else cls.push("nopick");
+      cells += `<div class="${cls.join(" ")}" data-d="${d}"><span>${+d.slice(8)}</span>${sel.has(d) ? `<small>✓</small>` : ""}</div>`;
+    }
+    return `<div class="cal-panel"><div class="cal-title nochev" style="cursor:default">${fmtMonth(m)}</div>
+      <div class="cal-grid">${["L","M","M","J","V","S","D"].map(x => `<div class="cw">${x}</div>`).join("")}${cells}</div></div>`;
+  };
   modal(`<h3>Prendre le ${fmtLong(o.day)}</h3>
     <p class="sub">Annonce de ${esc(o.name)}</p>
-    <label>Quel jour lui donnes-tu en échange ?</label>
-    <select>${choices.map(d => d
-      ? `<option value="${d}">${cap(fmtLong(d))}${halfLabel(S.me.id,d) ? " (" + halfLabel(S.me.id,d) + ")" : ""}</option>`
-      : `<option value="">Aucun, je te le donne</option>`).join("")}</select>
-    <p class="sub" style="margin-top:6px">Seuls tes jours où ${esc(o.name)} ne travaille pas sont proposés.</p>
+    ${cands.size ? `<p style="margin:10px 0 8px">Touche les jours que tu lui proposes en échange : <b>${esc(o.name)} en choisira un</b>.</p>
+      <div class="cal" id="pickCal"><div class="cal-track" id="pickTrack"></div></div>
+      <div class="cal-legend"><span><i class="lg work"></i>Tu peux le proposer</span><span><i class="lg picked"></i>Choisi</span><span><i class="lg mine"></i>Jour de ${esc(o.name)}</span></div>
+      <p class="hint" style="text-align:center">Glisse pour changer de mois</p>`
+      : `<p class="sub" style="margin-top:10px">Aucun de tes jours ne peut être proposé en échange (${esc(o.name)} travaille déjà ces jours-là).</p>`}
     <label>Message (optionnel)</label>
     <textarea rows="2" maxlength="300"></textarea>
-    <div class="actions" style="justify-content:flex-end"><button class="btn sec" data-x>Annuler</button><button class="btn" data-ok>Envoyer</button></div>`,
+    <div class="actions" style="justify-content:space-between;margin-top:12px">
+      <button class="btn sec" data-x>Annuler</button>
+      <span style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">
+        ${allowNone ? `<button class="btn sec" data-none>Aucun, je te le donne</button>` : ""}
+        ${cands.size ? `<button class="btn" data-ok disabled>Envoyer</button>` : ""}
+      </span></div>`,
     (el, close) => {
-      el.querySelector("[data-x]").onclick = close;
-      el.querySelector("[data-ok]").onclick = async ev => {
-        const give = el.querySelector("select").value || null;
-        ev.target.disabled = true;
-        try{ await rpc("ech_propose", { p_offer:o.id, p_give_day:give, p_note:el.querySelector("textarea").value }); close(); refresh(`Proposition envoyée à ${o.name}`); }
-        catch(e){ ev.target.disabled = false; toast(e.message, true); }
+      const cal = el.querySelector("#pickCal"), track = el.querySelector("#pickTrack"), ok = el.querySelector("[data-ok]");
+      const note = () => el.querySelector("textarea").value;
+      const draw = () => {
+        if(!track) return;
+        track.innerHTML = panel(addMonths(pm, -1)) + panel(pm) + panel(addMonths(pm, 1));
+        track.style.transition = "none"; track.style.transform = `translate3d(${-cal.clientWidth}px,0,0)`;
+        ok.disabled = !sel.size;
+        ok.textContent = sel.size ? `Envoyer (${sel.size} jour${sel.size > 1 ? "s" : ""})` : "Envoyer";
       };
+      if(cal){
+        // Glisser pour changer de mois, toucher pour choisir
+        let x0 = null, y0 = 0, t0 = 0, dx = 0, mode = null, busy = false, moved = false;
+        const setX = (px, anim) => { track.style.transition = anim ? "transform .3s cubic-bezier(.22,.8,.24,1)" : "none"; track.style.transform = `translate3d(${px - cal.clientWidth}px,0,0)`; };
+        const start = (x, y) => { if(busy) return; x0 = x; y0 = y; t0 = Date.now(); dx = 0; mode = null; moved = false; };
+        const move = (x, y, ev) => {
+          if(x0 === null || busy) return;
+          const ddx = x - x0, ddy = y - y0;
+          if(!mode){ if(Math.abs(ddx) < 8 && Math.abs(ddy) < 8) return; mode = Math.abs(ddx) > Math.abs(ddy) * 1.2 ? "h" : "v"; }
+          if(mode !== "h") return;
+          if(ev && ev.cancelable) ev.preventDefault();
+          moved = true; dx = ddx; setX(dx, false);
+        };
+        const end = () => {
+          if(x0 === null) return; x0 = null;
+          if(mode !== "h"){ mode = null; return; } mode = null;
+          const w = cal.clientWidth, speed = Math.abs(dx) / Math.max(1, Date.now() - t0);
+          const dir = !(Math.abs(dx) > w * 0.25 || (speed > 0.4 && Math.abs(dx) > 30)) ? 0 : dx < 0 ? 1 : -1;
+          if(!dir){ setX(0, true); return; }
+          busy = true; setX(dir === 1 ? -w : w, true);
+          let fin = false;
+          const finish = () => { if(fin) return; fin = true; pm = addMonths(pm, dir); draw(); busy = false; };
+          track.addEventListener("transitionend", finish, { once:true }); setTimeout(finish, 400);
+        };
+        if("ontouchstart" in window){
+          cal.addEventListener("touchstart", e => start(e.touches[0].clientX, e.touches[0].clientY), { passive:true });
+          cal.addEventListener("touchmove", e => move(e.touches[0].clientX, e.touches[0].clientY, e), { passive:false });
+          cal.addEventListener("touchend", end); cal.addEventListener("touchcancel", end);
+        } else {
+          cal.addEventListener("mousedown", e => start(e.clientX, e.clientY));
+          cal.addEventListener("mousemove", e => move(e.clientX, e.clientY));
+          cal.addEventListener("mouseup", end); cal.addEventListener("mouseleave", end);
+        }
+        cal.addEventListener("click", e => {
+          if(moved){ moved = false; return; }
+          const c = e.target.closest("[data-d]"); if(!c || !cands.has(c.dataset.d)) return;
+          const d = c.dataset.d; sel.has(d) ? sel.delete(d) : sel.add(d); draw();
+        });
+        draw();
+      }
+      el.querySelector("[data-x]").onclick = close;
+      const send = async (btn, days) => {
+        btn.disabled = true;
+        try{ await rpc("ech_propose", { p_offer:o.id, p_give_days:days, p_note:note() }); close(); refresh(`Proposition envoyée à ${o.name}`); }
+        catch(e){ btn.disabled = false; toast(e.message, true); }
+      };
+      if(ok) ok.onclick = () => send(ok, [...sel].sort());
+      const none = el.querySelector("[data-none]");
+      if(none) none.onclick = () => confirmBox(`Donner ton aide à ${o.name} sans contrepartie ?`, `Tu travailleras le ${fmtLong(o.day)} sans qu'il ou elle te reprenne un jour.`, () => send(none, []));
     });
 }
 
