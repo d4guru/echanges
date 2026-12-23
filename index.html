@@ -740,7 +740,7 @@ function openDay(d, sheet){
     let a = "";
     if(myProp) a = `<span class="tag">Proposition envoyée</span>`;
     else if(iWork) a = `<span class="sub">Tu travailles déjà ce jour-là.</span>`;
-    else if(takeChoices(o).length) a = `<button class="btn small" data-take="${o.id}">Je prends ce jour</button>`;
+    else if(takeChoices(o).length) a = `<button class="btn small" data-take="${o.id}">Voir les détails</button>`;
     else a = `<span class="sub">Aucun de tes jours ne peut être échangé.</span>`;
     h += `<div class="prop"><div><b>${esc(o.name)}</b> cherche quelqu'un pour ce jour${acc(o.accept)}</div>
       ${o.note ? `<div class="note">« ${esc(o.note)} »</div>` : ""}<div class="actions">${a}</div></div>`;
@@ -787,7 +787,7 @@ function viewBoard(){
     let act = "";
     if(myProp) act = `<span class="tag">Proposition envoyée</span>`;
     else if(iWork) act = `<span class="sub">Tu travailles déjà ce jour-là.</span>`;
-    else if(takeChoices(o).length) act = `<button class="btn small" data-take="${o.id}">Je prends ce jour</button>`;
+    else if(takeChoices(o).length) act = `<button class="btn small" data-take="${o.id}">Voir les détails</button>`;
     else act = `<span class="sub">Aucun de tes jours ne peut être échangé.</span>`;
     return `<div class="card">
       <div class="row"><div><div class="date">${cap(fmtLong(o.day))}</div><div class="sub">${esc(o.name)}${acc(o.accept)}</div></div>
